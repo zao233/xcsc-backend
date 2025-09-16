@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.atcdi.system.mapper.tender.AtcdiNegotiationMapper">
+
+    <resultMap type="AtcdiNegotiation" id="AtcdiNegotiationResult">
+    	<id     property="id"      column="id"      />
+        <result property="projectId"    column="project_id"    />
+        <result property="content"     column="content"     />
+        <result property="remark"     column="remark"     />
+        <result property="createBy"   column="create_by"   />
+        <result property="createTime" column="create_time" />
+        <result property="updateBy"   column="update_by"   />
+        <result property="updateTime" column="update_time" />
+    </resultMap>
+
+    <sql id="selectNegotiationVo">
+        select id,project_id, content,remark, create_by, create_time,update_by,update_time
+		from atcdi_negotiation
+    </sql>
+
+    <select id="selectListByProjectId" parameterType="String" resultMap="AtcdiNegotiationResult">
+        <include refid="selectNegotiationVo"/> where project_id = #{projectId} order by create_time desc
+    </select>
+
+    <insert id="insertNegotiation" parameterType="AtcdiNegotiation">
+        insert into atcdi_negotiation(
+        id, project_id,
+        <if test="content != null and content != ''">content,</if>
+        <if test="remark != null and remark != ''">remark,</if>
+        <if test="createBy != null and createBy != ''">create_by,</if>
+        create_time
+        )values(
+        #{id}, #{projectId},
+        <if test="content != null and content != ''">#{content},</if>
+        <if test="remark != null and remark != ''">#{remark},</if>
+        <if test="createBy != null and createBy != ''">#{createBy},</if>
+        sysdate()
+        )
+    </insert>
+
+</mapper>

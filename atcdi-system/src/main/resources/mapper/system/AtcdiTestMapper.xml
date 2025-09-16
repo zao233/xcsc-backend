@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.atcdi.system.mapper.AtcdiTestMapper">
+
+    <resultMap type="AtcdiTest" id="AtcdiTestResult">
+    	<id     property="id"      column="ID"      />
+        <result property="proName"    column="ProName"    />
+        <result property="paperName"     column="PaperName"     />
+        <result property="paperCode"   column="PaperCode"   />
+        <result property="sequence"    column="Sequence"    />
+    </resultMap>
+
+    <sql id="selectConfigVo">
+        select ID,ProName, PaperName, PaperCode, Sequence
+		from Cod_SYS_PaperType
+    </sql>
+
+    <!-- 查询条件 -->
+	<sql id="sqlwhereSearch">
+		<where>
+			<if test="paperName !=null">
+				and PaperName = #{paperName}
+			</if>
+			<if test="paperCode !=null and paperCode != ''">
+				and PaperCode = #{paperCode}
+			</if>
+		</where>
+	</sql>
+
+    <select id="selectTest" parameterType="AtcdiTest" resultMap="AtcdiTestResult">
+        <!--<include refid="selectTestVo"/>-->
+        <include refid="selectConfigVo"/>
+    </select>
+
+</mapper>
