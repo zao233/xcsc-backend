@@ -191,6 +191,13 @@
                 <version>${atcdi.version}</version>
             </dependency>
 
+            <!-- 素材管理-->
+            <dependency>
+                <groupId>com.atcdi</groupId>
+                <artifactId>atcdi-xcsc</artifactId>
+                <version>${atcdi.version}</version>
+            </dependency>
+
         </dependencies>
     </dependencyManagement>
 
@@ -201,6 +208,7 @@
         <module>atcdi-quartz</module>
         <module>atcdi-generator</module>
         <module>atcdi-common</module>
+        <module>atcdi-xcsc</module>
     </modules>
     <packaging>pom</packaging>
 

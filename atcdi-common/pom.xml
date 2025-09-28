@@ -16,6 +16,11 @@
     </description>
 
     <dependencies>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-beans</artifactId>
+            <version>5.3.21</version> <!-- 使用适合您项目的版本 -->
+        </dependency>
 
         <!-- Spring框架基本的核心工具 -->
         <dependency>

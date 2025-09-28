@@ -1,5 +1,4 @@
 package com.atcdi.common.core.controller;
-
 import java.beans.PropertyEditorSupport;
 import java.util.Date;
 import java.util.List;

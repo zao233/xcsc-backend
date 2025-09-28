@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.atcdi.xcsc.mapper.MaterialMapper">
+    
+    <resultMap type="Material" id="MaterialResult">
+        <result property="materialId"    column="material_id"    />
+        <result property="materialName"    column="material_name"    />
+        <result property="path"    column="path"    />
+        <result property="url"    column="url"    />
+        <result property="type"    column="type"    />
+        <result property="status"    column="status"    />
+        <result property="uploadUser"    column="upload_user"    />
+        <result property="uploadTime"    column="upload_time"    />
+        <result property="updateTime"    column="update_time"    />
+        <result property="size"    column="size"    />
+        <result property="extension"    column="extension"    />
+        <result property="resolution"    column="resolution"    />
+        <result property="duration"    column="duration"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="visibility"    column="visibility"    />
+        <result property="description"    column="description"    />
+        <result property="dirId"    column="dir_id"    />
+    </resultMap>
+
+    <sql id="selectMaterialVo">
+        select material_id, material_name, path, url, type, status, upload_user, upload_time, update_time, size, extension, resolution, duration, create_time, visibility, description, dir_id from xcsc_material
+    </sql>
+
+    <select id="selectMaterialList" parameterType="Material" resultMap="MaterialResult">
+        <include refid="selectMaterialVo"/>
+        <where>  
+            <if test="materialName != null  and materialName != ''"> and material_name like concat('%', #{materialName}, '%')</if>
+            <if test="path != null  and path != ''"> and path = #{path}</if>
+            <if test="url != null  and url != ''"> and url = #{url}</if>
+            <if test="type != null  and type != ''"> and type = #{type}</if>
+            <if test="status != null "> and status = #{status}</if>
+            <if test="uploadUser != null "> and upload_user = #{uploadUser}</if>
+            <if test="uploadTime != null "> and upload_time = #{uploadTime}</if>
+            <if test="size != null "> and size = #{size}</if>
+            <if test="extension != null  and extension != ''"> and extension = #{extension}</if>
+            <if test="resolution != null  and resolution != ''"> and resolution = #{resolution}</if>
+            <if test="duration != null "> and duration = #{duration}</if>
+            <if test="visibility != null "> and visibility = #{visibility}</if>
+            <if test="description != null  and description != ''"> and description = #{description}</if>
+            <if test="dirId != null "> and dir_id = #{dirId}</if>
+        </where>
+    </select>
+    
+    <select id="selectMaterialByMaterialId" parameterType="Long" resultMap="MaterialResult">
+        <include refid="selectMaterialVo"/>
+        where material_id = #{materialId}
+    </select>
+        
+    <insert id="insertMaterial" parameterType="Material" useGeneratedKeys="true" keyProperty="materialId">
+        insert into xcsc_material
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="materialName != null and materialName != ''">material_name,</if>
+            <if test="path != null and path != ''">path,</if>
+            <if test="url != null and url != ''">url,</if>
+            <if test="type != null and type != ''">type,</if>
+            <if test="status != null">status,</if>
+            <if test="uploadUser != null">upload_user,</if>
+            <if test="uploadTime != null">upload_time,</if>
+            <if test="updateTime != null">update_time,</if>
+            <if test="size != null">size,</if>
+            <if test="extension != null and extension != ''">extension,</if>
+            <if test="resolution != null">resolution,</if>
+            <if test="duration != null">duration,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="visibility != null">visibility,</if>
+            <if test="description != null">description,</if>
+            <if test="dirId != null">dir_id,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="materialName != null and materialName != ''">#{materialName},</if>
+            <if test="path != null and path != ''">#{path},</if>
+            <if test="url != null and url != ''">#{url},</if>
+            <if test="type != null and type != ''">#{type},</if>
+            <if test="status != null">#{status},</if>
+            <if test="uploadUser != null">#{uploadUser},</if>
+            <if test="uploadTime != null">#{uploadTime},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+            <if test="size != null">#{size},</if>
+            <if test="extension != null and extension != ''">#{extension},</if>
+            <if test="resolution != null">#{resolution},</if>
+            <if test="duration != null">#{duration},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="visibility != null">#{visibility},</if>
+            <if test="description != null">#{description},</if>
+            <if test="dirId != null">#{dirId},</if>
+         </trim>
+    </insert>
+
+    <update id="updateMaterial" parameterType="Material">
+        update xcsc_material
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="materialName != null and materialName != ''">material_name = #{materialName},</if>
+            <if test="path != null and path != ''">path = #{path},</if>
+            <if test="url != null and url != ''">url = #{url},</if>
+            <if test="type != null and type != ''">type = #{type},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="uploadUser != null">upload_user = #{uploadUser},</if>
+            <if test="uploadTime != null">upload_time = #{uploadTime},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+            <if test="size != null">size = #{size},</if>
+            <if test="extension != null and extension != ''">extension = #{extension},</if>
+            <if test="resolution != null">resolution = #{resolution},</if>
+            <if test="duration != null">duration = #{duration},</if>
+            <if test="createTime != null">create_time = #{createTime},</if>
+            <if test="visibility != null">visibility = #{visibility},</if>
+            <if test="description != null">description = #{description},</if>
+            <if test="dirId != null">dir_id = #{dirId},</if>
+        </trim>
+        where material_id = #{materialId}
+    </update>
+
+    <delete id="deleteMaterialByMaterialId" parameterType="Long">
+        delete from xcsc_material where material_id = #{materialId}
+    </delete>
+
+    <delete id="deleteMaterialByMaterialIds" parameterType="String">
+        delete from xcsc_material where material_id in 
+        <foreach item="materialId" collection="array" open="(" separator="," close=")">
+            #{materialId}
+        </foreach>
+    </delete>
+</mapper>

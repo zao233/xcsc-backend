@@ -49,6 +49,13 @@
             <artifactId>atcdi-generator</artifactId>
         </dependency>
 
+        <!-- 素材管理-->
+        <dependency>
+            <groupId>com.atcdi</groupId>
+            <artifactId>atcdi-xcsc</artifactId>
+        </dependency>
+
+
     </dependencies>
 
     <build>
