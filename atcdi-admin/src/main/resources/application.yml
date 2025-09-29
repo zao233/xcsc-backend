@@ -59,9 +59,9 @@ spring:
   servlet:
      multipart:
        # 单个文件大小
-       max-file-size:  10MB
+       max-file-size:  50MB
        # 设置总上传的文件大小
-       max-request-size:  20MB
+       max-request-size:  200MB
   # 服务模块
   devtools:
     restart:
@@ -125,3 +125,16 @@ xss:
   excludes: /system/notice
   # 匹配链接
   urlPatterns: /system/*,/monitor/*,/tool/*
+
+# minio配置
+minio:
+  # MinIO服务器地址
+  endpoint: http:/172.16.133.149:9000
+  # MinIO服务器访问凭据
+  accessKey: minio@admin
+  secretKey: minio@admin@secret
+  # MinIO桶名称
+  bucket: test
+  # MinIO读取路径前缀
+  readPath: http:/172.16.133.149:9000
+

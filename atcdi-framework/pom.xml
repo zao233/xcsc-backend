@@ -58,6 +58,12 @@
             <groupId>com.atcdi</groupId>
             <artifactId>atcdi-system</artifactId>
         </dependency>
+        <dependency>
+            <groupId>io.minio</groupId>
+            <artifactId>minio</artifactId>
+            <version>8.4.3</version>
+            <scope>compile</scope>
+        </dependency>
 
     </dependencies>
 
