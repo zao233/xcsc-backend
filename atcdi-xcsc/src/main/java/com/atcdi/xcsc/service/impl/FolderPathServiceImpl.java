@@ -14,7 +14,7 @@ import java.util.Date;
 import java.util.List;
 
 /**
- * 板块Service业务层处理
+ * 文件夹Service业务层处理
  *
  * @author atcdi
  * @date 2025-09-26
@@ -25,10 +25,10 @@ public class FolderPathServiceImpl implements IFolderPathService {
     private FolderPathMapper folderPathMapper;
 
     /**
-     * 查询板块
+     * 查询文件夹
      *
-     * @param id 板块主键
-     * @return 板块
+     * @param id 文件夹主键
+     * @return 文件夹
      */
     @Override
     public FolderPath selectFolderPathById(Long id) {
@@ -36,10 +36,10 @@ public class FolderPathServiceImpl implements IFolderPathService {
     }
 
     /**
-     * 查询板块列表
+     * 查询文件夹列表
      *
-     * @param folderPath 板块
-     * @return 板块
+     * @param folderPath 文件夹
+     * @return 文件夹
      */
     @Override
     public List<FolderPath> selectFolderPathList(FolderPath folderPath) {
@@ -47,9 +47,9 @@ public class FolderPathServiceImpl implements IFolderPathService {
     }
 
     /**
-     * 新增板块
+     * 新增文件夹
      *
-     * @param folderPath 板块
+     * @param folderPath 文件夹
      * @return 结果
      */
     @Override
@@ -66,9 +66,9 @@ public class FolderPathServiceImpl implements IFolderPathService {
     }
 
     /**
-     * 修改板块
+     * 修改文件夹
      *
-     * @param folderPath 板块
+     * @param folderPath 文件夹
      * @return 结果
      */
     @Override
@@ -78,9 +78,9 @@ public class FolderPathServiceImpl implements IFolderPathService {
     }
 
     /**
-     * 批量删除板块
+     * 批量删除文件夹
      *
-     * @param ids 需要删除的板块主键
+     * @param ids 需要删除的文件夹主键
      * @return 结果
      */
     @Override
@@ -89,9 +89,9 @@ public class FolderPathServiceImpl implements IFolderPathService {
     }
 
     /**
-     * 删除板块信息
+     * 删除文件夹信息
      *
-     * @param id 板块主键
+     * @param id 文件夹主键
      * @return 结果
      */
     @Override

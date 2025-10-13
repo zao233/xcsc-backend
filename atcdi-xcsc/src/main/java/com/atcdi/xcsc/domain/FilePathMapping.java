@@ -1,0 +1,52 @@
+package com.atcdi.xcsc.domain;
+
+import com.atcdi.common.annotation.Excel;
+import com.atcdi.common.core.domain.BaseEntity;
+import lombok.Data;
+
+import java.util.Date;
+
+/**
+ * 板块对象 xcsc_section
+ *
+ * @author atcdi
+ * @date 2025-09-26
+ */
+@Data
+public class FilePathMapping extends BaseEntity {
+    private static final long serialVersionUID = 1L;
+
+    /**
+     * 主键
+     */
+    private Long id;
+
+    /**
+     * 关联
+     */
+    @Excel(name = "文件夹")
+    private String folderId;
+
+    /**
+     * 完整路径
+     */
+    @Excel(name = "完整路径")
+    private String minioPath;
+
+    /**
+     * 标注状态
+     */
+    @Excel(name = "标注状态")
+    private String annotationStatus;
+    /**
+     * 创建人
+     */
+    @Excel(name = "创建者")
+    private String createBy;
+    /**
+     * 创建时间
+     */
+    @Excel(name = "创建时间")
+    private Date createTime;
+
+}

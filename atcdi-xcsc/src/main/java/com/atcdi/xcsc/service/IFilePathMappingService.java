@@ -1,0 +1,61 @@
+package com.atcdi.xcsc.service;
+
+import com.atcdi.xcsc.domain.FilePathMapping;
+
+import java.util.List;
+
+/**
+ * 文件Service接口
+ *
+ * @author atcdi
+ * @date 2025-09-26
+ */
+public interface IFilePathMappingService {
+    /**
+     * 查询文件
+     *
+     * @param id 文件主键
+     * @return 文件
+     */
+    public FilePathMapping selectFilePathMappingById(Long id);
+
+    /**
+     * 查询文件列表
+     *
+     * @param FilePathMapping 文件
+     * @return 文件集合
+     */
+    public List<FilePathMapping> selectFilePathMappingList(FilePathMapping FilePathMapping);
+
+    /**
+     * 新增文件
+     *
+     * @param FilePathMapping 文件
+     * @return 结果
+     */
+    public int insertFilePathMapping(FilePathMapping FilePathMapping);
+
+    /**
+     * 修改文件
+     *
+     * @param FilePathMapping 文件
+     * @return 结果
+     */
+    public int updateFilePathMapping(FilePathMapping FilePathMapping);
+
+    /**
+     * 批量删除文件
+     *
+     * @param ids 需要删除的文件主键集合
+     * @return 结果
+     */
+    public int deleteFilePathMappingByIds(Long[] ids);
+
+    /**
+     * 删除文件信息
+     *
+     * @param id 文件主键
+     * @return 结果
+     */
+    public int deleteFilePathMappingById(Long id);
+}
