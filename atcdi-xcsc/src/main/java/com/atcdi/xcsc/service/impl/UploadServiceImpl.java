@@ -1,7 +1,6 @@
 package com.atcdi.xcsc.service.impl;
 
 import com.atcdi.common.utils.StringUtils;
-import com.atcdi.framework.config.MinIOConfig;
 import com.atcdi.framework.config.MinIOConfigProperties;
 import com.atcdi.xcsc.service.IUploadService;
 import io.minio.MinioClient;
@@ -17,7 +16,6 @@ import java.util.Date;
 
 //@Slf4j
 @EnableConfigurationProperties(MinIOConfigProperties.class)
-@Import(MinIOConfig.class)
 @Service
 public class UploadServiceImpl implements IUploadService {
 

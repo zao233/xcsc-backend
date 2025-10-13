@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.atcdi.xcsc.mapper.FolderPathMapper">
+
+    <resultMap type="FolderPath" id="FolderPathResult">
+        <result property="id" column="id"/>
+        <result property="bizId" column="biz_id"/>
+        <result property="pid" column="pid"/>
+        <result property="filePath" column="file_path"/>
+        <result property="dynamicPath" column="dynamic_path"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+    </resultMap>
+
+    <sql id="selectFolderPathVo">
+        select id, biz_id, pid, file_path, create_by, create_time, dynamic_path
+        from folder_path
+    </sql>
+
+    <select id="selectFolderPathList" parameterType="FolderPath" resultMap="FolderPathResult">
+        <include refid="selectFolderPathVo"/>
+        <where>
+            <if test="filePath != null  and filePath != ''">and file_path = #{filePath}</if>
+            <if test="id != null  and id != ''">and id = #{id}</if>
+            <if test="pid != null  and pid != ''">and pid = #{pid}</if>
+            <if test="dynamicPath != null  and dynamicPath != ''">and dynamic_path = #{dynamicPath}</if>
+            <if test="bizId != null  and bizId != ''">and biz_id = #{bizId}</if>
+            <if test="createBy != null ">and create_by = #{createBy}</if>
+        </where>
+    </select>
+
+    <select id="selectFolderPathById" parameterType="Long" resultMap="FolderPathResult">
+        <include refid="selectFolderPathVo"/>
+        where id = #{id}
+    </select>
+
+    <insert id="insertFolderPath" parameterType="FolderPath" useGeneratedKeys="true" keyProperty="id">
+        insert into folder_path
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="filePath != null and filePath != ''">file_path,</if>
+            <if test="pid != null and pid != ''">pid,</if>
+            <if test="dynamicPath != null and dynamicPath != ''">dynamic_path,</if>
+            <if test="bizId != null and bizId != ''">biz_id,</if>
+            <if test="createBy != null and createBy != ''">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="filePath != null and filePath != ''">#{filePath},</if>
+            <if test="pid != null and pid != ''">#{pid},</if>
+            <if test="dynamicPath != null and dynamicPath != ''">#{dynamicPath},</if>
+            <if test="bizId != null and bizId != ''">#{bizId},</if>
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+        </trim>
+    </insert>
+
+    <update id="updateFolderPath" parameterType="FolderPath">
+        update folder_path
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="filePath != null and filePath != ''">file_path = #{filePath},</if>
+            <if test="pid != null and pid != ''">pid = #{pid},</if>
+            <if test="dynamicPath != null and dynamicPath != ''">dynamic_path = #{dynamicPath},</if>
+            <if test="bizId != null and bizId != ''">biz_id = #{bizId},</if>
+            <if test="createBy != null and createBy != ''">create_by = #{createBy},</if>
+            <if test="createTime != null">create_time = #{createTime},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteFolderPathById" parameterType="Long">
+        delete
+        from folder_path
+        where id = #{id}
+    </delete>
+
+    <delete id="deleteFolderPathByIds" parameterType="String">
+        delete from folder_path where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>

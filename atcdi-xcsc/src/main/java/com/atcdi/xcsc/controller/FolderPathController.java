@@ -1,0 +1,97 @@
+package com.atcdi.xcsc.controller;
+
+import com.atcdi.common.annotation.Anonymous;
+import com.atcdi.common.annotation.Log;
+import com.atcdi.common.core.controller.BaseController;
+import com.atcdi.common.core.domain.AjaxResult;
+import com.atcdi.common.core.page.TableDataInfo;
+import com.atcdi.common.enums.BusinessType;
+import com.atcdi.common.utils.poi.ExcelUtil;
+import com.atcdi.xcsc.domain.FolderPath;
+import com.atcdi.xcsc.service.IFolderPathService;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+/**
+ * 文件夹逻辑
+ *
+ *
+ * 1.
+ *
+ * @author atcdi
+ * @date 2025-09-26
+ */
+@RestController
+@RequestMapping("/folder")
+public class FolderPathController extends BaseController {
+    @Autowired
+    private IFolderPathService folderPathService;
+
+    /**
+     * 查询文件夹列表
+     */
+//    @PreAuthorize("@ss.hasPermi('xcsc:folderPath:list')")
+    @GetMapping("/list")
+    @Anonymous
+    public TableDataInfo list(FolderPath folderPath) {
+        startPage();
+        List<FolderPath> list = folderPathService.selectFolderPathList(folderPath);
+        return getDataTable(list);
+    }
+
+    /**
+     * 导出文件夹列表
+     */
+//    @PreAuthorize("@ss.hasPermi('xcsc:folderPath:export')")
+    @PostMapping("/export")
+    @Anonymous
+    public void export(HttpServletResponse response, FolderPath folderPath) {
+        List<FolderPath> list = folderPathService.selectFolderPathList(folderPath);
+        ExcelUtil<FolderPath> util = new ExcelUtil<FolderPath>(FolderPath.class);
+        util.exportExcel(response, list, "文件夹数据");
+    }
+
+    /**
+     * 获取文件夹详细信息
+     */
+//    @PreAuthorize("@ss.hasPermi('xcsc:folderPath:query')")
+    @GetMapping(value = "/{id}")
+    @Anonymous
+    public AjaxResult getInfo(@PathVariable("id") Long id) {
+        return success(folderPathService.selectFolderPathById(id));
+    }
+
+    /**
+     * 新增文件夹
+     */
+//    @PreAuthorize("@ss.hasPermi('xcsc:folderPath:add')")
+    @PostMapping
+    @Anonymous
+    public AjaxResult add(@RequestBody FolderPath folderPath) {
+        return toAjax(folderPathService.insertFolderPath(folderPath));
+    }
+
+    /**
+     * 修改文件夹
+     */
+//    @PreAuthorize("@ss.hasPermi('xcsc:folderPath:edit')")
+    @PutMapping
+    @Anonymous
+    public AjaxResult edit(@RequestBody FolderPath folderPath) {
+        return toAjax(folderPathService.updateFolderPath(folderPath));
+    }
+
+    /**
+     * 删除文件夹
+     */
+//    @PreAuthorize("@ss.hasPermi('xcsc:folderPath:remove')")
+    @DeleteMapping("/{ids}")
+    @Anonymous
+    public AjaxResult remove(@PathVariable Long[] ids) {
+        return toAjax(folderPathService.deleteFolderPathByIds(ids));
+    }
+}
