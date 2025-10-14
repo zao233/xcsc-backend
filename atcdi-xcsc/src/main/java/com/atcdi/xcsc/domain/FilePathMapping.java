@@ -38,6 +38,13 @@ public class FilePathMapping extends BaseEntity {
      */
     @Excel(name = "标注状态")
     private String annotationStatus;
+
+    /**
+     * 标注内容
+     */
+    @Excel(name = "标注内容")
+    private String annotationContent;
+
     /**
      * 创建人
      */
@@ -48,5 +55,16 @@ public class FilePathMapping extends BaseEntity {
      */
     @Excel(name = "创建时间")
     private Date createTime;
+
+    /**
+     * 更新者
+     */
+    @Excel(name = "更新者")
+    private String updateBy;
+    /**
+     * 更新时间
+     */
+    @Excel(name = "更新时间")
+    private Date updateTime;
 
 }

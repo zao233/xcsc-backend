@@ -3,14 +3,17 @@ package com.atcdi.xcsc.controller;
 import com.atcdi.common.annotation.Anonymous;
 import com.atcdi.common.core.controller.BaseController;
 import com.atcdi.common.core.domain.AjaxResult;
-import com.atcdi.common.core.page.TableDataInfo;
 import com.atcdi.common.utils.poi.ExcelUtil;
 import com.atcdi.xcsc.domain.FilePathMapping;
 import com.atcdi.xcsc.service.IFilePathMappingService;
+import com.atcdi.xcsc.service.ISysFileService;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 
 /**
@@ -24,6 +27,8 @@ import java.util.List;
 public class FilePathMappingController extends BaseController {
     @Autowired
     private IFilePathMappingService filePathMappingService;
+    @Autowired
+    private ISysFileService sysFileService;
 
     /**
      * 查询文件列表
@@ -31,10 +36,16 @@ public class FilePathMappingController extends BaseController {
 //    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:list')")
     @GetMapping("/list")
     @Anonymous
-    public TableDataInfo list(FilePathMapping FilePathMapping) {
-        startPage();
+    public AjaxResult list(FilePathMapping FilePathMapping) {
         List<FilePathMapping> list = filePathMappingService.selectFilePathMappingList(FilePathMapping);
-        return getDataTable(list);
+        return success(list);
+    }
+
+    @GetMapping("/aaaa")
+    @Anonymous
+    public AjaxResult aaaa() {
+        Boolean b = filePathMappingService.selectFilePathMappingAnnotation();
+        return success(b);
     }
 
     /**
@@ -87,5 +98,34 @@ public class FilePathMappingController extends BaseController {
     @Anonymous
     public AjaxResult remove(@PathVariable Long[] ids) {
         return toAjax(filePathMappingService.deleteFilePathMappingByIds(ids));
+    }
+
+    /**
+     * 批量上传
+     *
+     * @param files
+     * @return
+     * @throws Exception
+     */
+    @PostMapping("/uploads")
+    @Anonymous
+    public AjaxResult uploadFiles(@RequestParam("files") MultipartFile[] files,
+                                  @RequestParam("folderId") String folderId,
+                                  @RequestParam("folderPath") String folderPath
+    ) {
+        // 上传文件路径
+        List<FilePathMapping> filePathMappingList = new ArrayList<>();
+        for (MultipartFile file : files) {
+            String upload = sysFileService.uploadFile(file, folderPath + "/" + file.getOriginalFilename());
+            FilePathMapping mapping = new FilePathMapping();
+            mapping.setCreateTime(new Date());
+            mapping.setMinioPath(upload);
+            mapping.setFolderId(folderId);
+            mapping.setAnnotationStatus("0");
+            mapping.setCreateBy(getUsername());
+            filePathMappingList.add(mapping);
+        }
+        int i = filePathMappingService.insertBatchFilePathMapping(filePathMappingList);
+        return success(i);
     }
 }

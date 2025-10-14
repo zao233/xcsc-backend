@@ -2,6 +2,7 @@ package com.atcdi.xcsc.mapper;
 
 import com.atcdi.xcsc.domain.FilePathMapping;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
 
@@ -29,6 +30,8 @@ public interface FilePathMappingMapper {
      */
     public List<FilePathMapping> selectFilePathMappingList(FilePathMapping FilePathMapping);
 
+    public List<FilePathMapping> selectFilePathMappingWithOutAnnotation();
+
     /**
      * 新增文件
      *
@@ -36,6 +39,8 @@ public interface FilePathMappingMapper {
      * @return 结果
      */
     public int insertFilePathMapping(FilePathMapping FilePathMapping);
+
+    public int insertBatchFilePathMapping(@Param("filePathMappingList") List<FilePathMapping> filePathMappingList);
 
     /**
      * 修改文件

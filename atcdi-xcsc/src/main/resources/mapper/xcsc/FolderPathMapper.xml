@@ -9,13 +9,12 @@
         <result property="bizId" column="biz_id"/>
         <result property="pid" column="pid"/>
         <result property="filePath" column="file_path"/>
-        <result property="dynamicPath" column="dynamic_path"/>
         <result property="createBy" column="create_by"/>
         <result property="createTime" column="create_time"/>
     </resultMap>
 
     <sql id="selectFolderPathVo">
-        select id, biz_id, pid, file_path, create_by, create_time, dynamic_path
+        select id, biz_id, pid, file_path, create_by, create_time
         from folder_path
     </sql>
 
@@ -25,7 +24,6 @@
             <if test="filePath != null  and filePath != ''">and file_path = #{filePath}</if>
             <if test="id != null  and id != ''">and id = #{id}</if>
             <if test="pid != null  and pid != ''">and pid = #{pid}</if>
-            <if test="dynamicPath != null  and dynamicPath != ''">and dynamic_path = #{dynamicPath}</if>
             <if test="bizId != null  and bizId != ''">and biz_id = #{bizId}</if>
             <if test="createBy != null ">and create_by = #{createBy}</if>
         </where>
@@ -41,7 +39,6 @@
         <trim prefix="(" suffix=")" suffixOverrides=",">
             <if test="filePath != null and filePath != ''">file_path,</if>
             <if test="pid != null and pid != ''">pid,</if>
-            <if test="dynamicPath != null and dynamicPath != ''">dynamic_path,</if>
             <if test="bizId != null and bizId != ''">biz_id,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
             <if test="createTime != null">create_time,</if>
@@ -49,7 +46,6 @@
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="filePath != null and filePath != ''">#{filePath},</if>
             <if test="pid != null and pid != ''">#{pid},</if>
-            <if test="dynamicPath != null and dynamicPath != ''">#{dynamicPath},</if>
             <if test="bizId != null and bizId != ''">#{bizId},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
             <if test="createTime != null">#{createTime},</if>
@@ -61,7 +57,6 @@
         <trim prefix="SET" suffixOverrides=",">
             <if test="filePath != null and filePath != ''">file_path = #{filePath},</if>
             <if test="pid != null and pid != ''">pid = #{pid},</if>
-            <if test="dynamicPath != null and dynamicPath != ''">dynamic_path = #{dynamicPath},</if>
             <if test="bizId != null and bizId != ''">biz_id = #{bizId},</if>
             <if test="createBy != null and createBy != ''">create_by = #{createBy},</if>
             <if test="createTime != null">create_time = #{createTime},</if>
