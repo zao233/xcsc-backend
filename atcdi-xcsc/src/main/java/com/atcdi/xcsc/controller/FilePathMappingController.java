@@ -41,11 +41,16 @@ public class FilePathMappingController extends BaseController {
         return success(list);
     }
 
-    @GetMapping("/aaaa")
+    /**
+     * 手动出发AI标注
+     *
+     * @return
+     */
+    @GetMapping("/handle")
     @Anonymous
-    public AjaxResult aaaa() {
-        Boolean b = filePathMappingService.selectFilePathMappingAnnotation();
-        return success(b);
+    public AjaxResult handleAi(FilePathMapping FilePathMapping) {
+        List<FilePathMapping> filePathMappingList = filePathMappingService.selectFilePathMappingAnnotation(FilePathMapping);
+        return success(filePathMappingList);
     }
 
     /**

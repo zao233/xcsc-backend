@@ -30,7 +30,7 @@ public interface FilePathMappingMapper {
      */
     public List<FilePathMapping> selectFilePathMappingList(FilePathMapping FilePathMapping);
 
-    public List<FilePathMapping> selectFilePathMappingWithOutAnnotation();
+    public List<FilePathMapping> selectFilePathMappingWithOutAnnotation(FilePathMapping FilePathMapping);
 
     /**
      * 新增文件

@@ -7,8 +7,12 @@ import com.atcdi.xcsc.service.IFilePathMappingService;
 import com.atcdi.xcsc.util.AnnotationFileComponent;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
+
+import static com.atcdi.common.utils.SecurityUtils.getUsername;
 
 /**
  * 文件Service业务层处理
@@ -47,10 +51,9 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
     }
 
     @Override
-    public Boolean selectFilePathMappingAnnotation() {
-        List<FilePathMapping> filePathMappingList = filePathMappingMapper.selectFilePathMappingWithOutAnnotation();
+    public List<FilePathMapping> selectFilePathMappingAnnotation(FilePathMapping filePathMapping) {
+        List<FilePathMapping> filePathMappingList = filePathMappingMapper.selectFilePathMappingList(filePathMapping);
         Map<Long, String> map = annotationFileComponent.requestAiCommon(filePathMappingList);
-        int result = 0;
         for (Map.Entry<Long, String> entry : map.entrySet()) {
             Long key = entry.getKey();    // 获取键
             String value = entry.getValue();  // 获取值
@@ -59,38 +62,45 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
             mapping.setId(key);
             mapping.setAnnotationContent(value);
             mapping.setAnnotationStatus("1");
-            result += filePathMappingMapper.updateFilePathMapping(mapping);
+            mapping.setUpdateBy("AI");
+            mapping.setUpdateTime(new Date());
+            filePathMappingMapper.updateFilePathMapping(mapping);
         }
-        return result == map.size();
+        return filePathMappingMapper.selectFilePathMappingList(filePathMapping);
     }
 
     /**
      * 新增文件
      *
-     * @param FilePathMapping 文件
+     * @param filePathMapping 文件
      * @return 结果
      */
     @Override
-    public int insertFilePathMapping(FilePathMapping FilePathMapping) {
-        FilePathMapping.setCreateTime(DateUtils.getNowDate());
-        return filePathMappingMapper.insertFilePathMapping(FilePathMapping);
+    public int insertFilePathMapping(FilePathMapping filePathMapping) {
+        filePathMapping.setCreateTime(DateUtils.getNowDate());
+        filePathMapping.setCreateBy(getUsername());
+        return filePathMappingMapper.insertFilePathMapping(filePathMapping);
     }
 
     @Override
     public int insertBatchFilePathMapping(List<FilePathMapping> filePathMappingList) {
+        for (FilePathMapping filePathMapping : filePathMappingList) {
+            filePathMapping.setCreateBy(getUsername());
+        }
         return filePathMappingMapper.insertBatchFilePathMapping(filePathMappingList);
     }
 
     /**
      * 修改文件
      *
-     * @param FilePathMapping 文件
+     * @param filePathMapping 文件
      * @return 结果
      */
     @Override
-    public int updateFilePathMapping(FilePathMapping FilePathMapping) {
-        FilePathMapping.setUpdateTime(DateUtils.getNowDate());
-        return filePathMappingMapper.updateFilePathMapping(FilePathMapping);
+    public int updateFilePathMapping(FilePathMapping filePathMapping) {
+        filePathMapping.setUpdateTime(DateUtils.getNowDate());
+        filePathMapping.setUpdateBy(getUsername());
+        return filePathMappingMapper.updateFilePathMapping(filePathMapping);
     }
 
     /**

@@ -32,7 +32,7 @@ public interface IFilePathMappingService {
      *
      * @return 文件集合
      */
-    public Boolean selectFilePathMappingAnnotation();
+    public List<FilePathMapping> selectFilePathMappingAnnotation(FilePathMapping filePathMapping);
 
     /**
      * 新增文件

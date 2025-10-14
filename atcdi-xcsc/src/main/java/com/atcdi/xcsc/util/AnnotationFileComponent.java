@@ -40,7 +40,6 @@ public class AnnotationFileComponent {
     public Map<Long, String> requestAiCommon(List<FilePathMapping> filePathMappingList) {
         Map<Long, String> map = new HashMap<>();
         for (FilePathMapping mapping : filePathMappingList) {
-            RestTemplate restTemplate = new RestTemplate();
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
             // 使用 UriComponentsBuilder 构建带查询参数的URL

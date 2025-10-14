@@ -47,9 +47,14 @@
         <include refid="selectFilePathMappingVo"/>
         where id = #{id}
     </select>
-    <select id="selectFilePathMappingWithOutAnnotation" resultMap="FilePathMappingResult">
+    <select id="selectFilePathMappingWithOutAnnotation" parameterType="FilePathMapping"
+            resultMap="FilePathMappingResult">
         <include refid="selectFilePathMappingVo"/>
-        where annotation_status = 0
+        <where>
+            annotation_status = 0
+            <if test="folderId != null  and folderId != ''">and folder_id = #{folderId}</if>
+            <if test="id != null  and id != ''">and id = #{id}</if>
+        </where>
     </select>
 
     <insert id="insertFilePathMapping" parameterType="FilePathMapping" useGeneratedKeys="true" keyProperty="id">
