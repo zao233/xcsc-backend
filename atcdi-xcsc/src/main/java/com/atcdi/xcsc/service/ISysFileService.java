@@ -24,7 +24,7 @@ public interface ISysFileService {
     String upload(MultipartFile multipartFile, String filePath);
 
 
-    String uploadFile(MultipartFile file, String fileName);
+    String uploadFile(MultipartFile file, String filePath);
 
     /**
      * description: 判断bucket是否存在，不存在则创建

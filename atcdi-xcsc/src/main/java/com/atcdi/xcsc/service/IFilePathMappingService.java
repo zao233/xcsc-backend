@@ -28,12 +28,27 @@ public interface IFilePathMappingService {
     public List<FilePathMapping> selectFilePathMappingList(FilePathMapping FilePathMapping);
 
     /**
+     * 批量标注效果
+     *
+     * @return 文件集合
+     */
+    public Boolean selectFilePathMappingAnnotation();
+
+    /**
      * 新增文件
      *
      * @param FilePathMapping 文件
      * @return 结果
      */
     public int insertFilePathMapping(FilePathMapping FilePathMapping);
+
+    /**
+     * 批量新增文件
+     *
+     * @param filePathMappingList 文件
+     * @return 结果
+     */
+    public int insertBatchFilePathMapping(List<FilePathMapping> filePathMappingList);
 
     /**
      * 修改文件

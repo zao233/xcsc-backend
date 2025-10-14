@@ -265,14 +265,14 @@ public class MinioSysFileServiceImpl implements ISysFileService {
 
 
     @Override
-    public String uploadFile(MultipartFile file, String fileName) {
+    public String uploadFile(MultipartFile file, String filePath) {
         String bucketName = minioConfig.getBucketName();
         InputStream in = null;
         try {
             in = file.getInputStream();
             minioClient.putObject(PutObjectArgs.builder()
                     .bucket(bucketName)
-                    .object(fileName)
+                    .object(filePath)
                     .stream(in, in.available(), -1)
                     .contentType(file.getContentType())
                     .build()
@@ -288,7 +288,7 @@ public class MinioSysFileServiceImpl implements ISysFileService {
                 }
             }
         }
-        return "https://digit.atcdi.com.cn:60/minio/" + bucketName + "/" + fileName;
+        return "http://172.16.133.149:9000/" + bucketName + "/" + filePath;
     }
 
     /**

@@ -1,15 +1,14 @@
 package com.atcdi.xcsc.service.impl;
 
 import com.atcdi.common.utils.DateUtils;
-import com.atcdi.common.utils.StringUtils;
-import com.atcdi.common.utils.uuid.IdUtils;
 import com.atcdi.xcsc.domain.FilePathMapping;
 import com.atcdi.xcsc.mapper.FilePathMappingMapper;
 import com.atcdi.xcsc.service.IFilePathMappingService;
+import com.atcdi.xcsc.util.AnnotationFileComponent;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-
 import java.util.List;
+import java.util.Map;
 
 /**
  * 文件Service业务层处理
@@ -21,6 +20,8 @@ import java.util.List;
 public class FilePathMappingServiceImpl implements IFilePathMappingService {
     @Autowired
     private FilePathMappingMapper filePathMappingMapper;
+    @Autowired
+    private AnnotationFileComponent annotationFileComponent;
 
     /**
      * 查询文件
@@ -41,7 +42,26 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
      */
     @Override
     public List<FilePathMapping> selectFilePathMappingList(FilePathMapping FilePathMapping) {
-        return filePathMappingMapper.selectFilePathMappingList(FilePathMapping);
+        List<FilePathMapping> filePathMappingList = filePathMappingMapper.selectFilePathMappingList(FilePathMapping);
+        return filePathMappingList;
+    }
+
+    @Override
+    public Boolean selectFilePathMappingAnnotation() {
+        List<FilePathMapping> filePathMappingList = filePathMappingMapper.selectFilePathMappingWithOutAnnotation();
+        Map<Long, String> map = annotationFileComponent.requestAiCommon(filePathMappingList);
+        int result = 0;
+        for (Map.Entry<Long, String> entry : map.entrySet()) {
+            Long key = entry.getKey();    // 获取键
+            String value = entry.getValue();  // 获取值
+            System.out.println(value);
+            FilePathMapping mapping = new FilePathMapping();
+            mapping.setId(key);
+            mapping.setAnnotationContent(value);
+            mapping.setAnnotationStatus("1");
+            result += filePathMappingMapper.updateFilePathMapping(mapping);
+        }
+        return result == map.size();
     }
 
     /**
@@ -54,6 +74,11 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
     public int insertFilePathMapping(FilePathMapping FilePathMapping) {
         FilePathMapping.setCreateTime(DateUtils.getNowDate());
         return filePathMappingMapper.insertFilePathMapping(FilePathMapping);
+    }
+
+    @Override
+    public int insertBatchFilePathMapping(List<FilePathMapping> filePathMappingList) {
+        return filePathMappingMapper.insertBatchFilePathMapping(filePathMappingList);
     }
 
     /**
