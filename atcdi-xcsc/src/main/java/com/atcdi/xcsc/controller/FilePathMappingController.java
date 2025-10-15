@@ -102,6 +102,21 @@ public class FilePathMappingController extends BaseController {
     @DeleteMapping("/{ids}")
     @Anonymous
     public AjaxResult remove(@PathVariable Long[] ids) {
+        List<String> filePath = new ArrayList<>();
+        for (Long id : ids) {
+            FilePathMapping filePathMapping = filePathMappingService.selectFilePathMappingById(id);
+            String url = filePathMapping.getMinioPath();
+            // 固定前缀（需移除的部分）
+            String prefix = "http://172.16.133.149:9000/xcsc/";
+            // 移除前缀，保留目标字符串
+            String path = url.replaceFirst(prefix, "");
+            filePath.add(path);
+        }
+        boolean minioDeleteSuccess = sysFileService.removeObjects(filePath);
+        if (!minioDeleteSuccess) {
+            // MinIO删除失败，返回明确错误信息
+            return AjaxResult.error("MinIO文件删除失败，请检查文件路径或MinIO连接");
+        }
         return toAjax(filePathMappingService.deleteFilePathMappingByIds(ids));
     }
 
