@@ -14,6 +14,7 @@
         <result property="updateBy" column="update_by"/>
         <result property="updateTime" column="update_time"/>
         <result property="createTime" column="create_time"/>
+        <result property="fileName" column="file_name"/>
     </resultMap>
 
     <sql id="selectFilePathMappingVo">
@@ -25,7 +26,8 @@
                create_by,
                create_time,
                update_by,
-               update_time
+               update_time,
+               file_name
         from file_path_mapping
     </sql>
 
@@ -36,7 +38,9 @@
             <if test="id != null  and id != ''">and id = #{id}</if>
             <if test="minioPath != null  and minioPath != ''">and minio_path = #{minioPath}</if>
             <if test="annotationStatus != null  and annotationStatus != ''">and annotation_status =
-                #{annotationStatus}
+                #{annotationStatus}</if>
+            <if test="fileName != null and fileName != ''">
+                and file_name like concat('%', #{fileName}, '%')
             </if>
             <if test="createBy != null ">and create_by = #{createBy}</if>
             <if test="updateBy != null ">and update_by = #{updateBy}</if>
@@ -68,6 +72,7 @@
             <if test="createTime != null">create_time,</if>
             <if test="updateBy != null  and updateBy != ''">update_by,</if>
             <if test="updateTime != null">update_time,</if>
+            <if test="fileName != nulll and fileName != ''">file_name,</if>
         </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="folderId != null and folderId != ''">#{folderId},</if>
@@ -78,6 +83,7 @@
             <if test="createTime != null">#{createTime},</if>
             <if test="updateBy != null and updateBy != ''">#{updateBy},</if>
             <if test="updateTime != null">#{updateTime},</if>
+            <if test="fileName != null and fileName != ''">#{fileName},</if>
         </trim>
     </insert>
     <insert id="insertBatchFilePathMapping">
@@ -92,6 +98,7 @@
                 <if test="item.createTime != null">create_time,</if>
                 <if test="item.updateBy != null and item.updateBy != ''">update_by,</if>
                 <if test="item.updateTime != null">update_time,</if>
+                <if test="item.fileName != null and item.fileName != ''">file_name,</if>
             </trim>
             <trim prefix="values (" suffix=")" suffixOverrides=",">
                 <if test="item.folderId != null and item.folderId != ''">#{item.folderId},</if>
@@ -102,6 +109,7 @@
                 <if test="item.createTime != null">#{item.createTime},</if>
                 <if test="item.updateBy != null and item.updateBy != ''">#{item.updateBy},</if>
                 <if test="item.updateTime != null">#{updateTime},</if>
+                <if test="item.fileName != null and item.fileName != ''">#{item.fileName},</if>
             </trim>
         </foreach>
     </insert>
@@ -116,6 +124,7 @@
             <if test="annotationContent != null and annotationContent != ''">annotation_content =
                 #{annotationContent},
             </if>
+            <if test="fileName != null and fileName != ''">file_name = #{file_name},</if>
             <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
             <if test="createTime != null">create_time = #{createTime},</if>
         </trim>

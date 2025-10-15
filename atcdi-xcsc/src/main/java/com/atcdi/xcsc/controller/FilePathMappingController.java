@@ -122,12 +122,14 @@ public class FilePathMappingController extends BaseController {
         List<FilePathMapping> filePathMappingList = new ArrayList<>();
         for (MultipartFile file : files) {
             String upload = sysFileService.uploadFile(file, folderPath + "/" + file.getOriginalFilename());
+            String name = file.getOriginalFilename();
             FilePathMapping mapping = new FilePathMapping();
             mapping.setCreateTime(new Date());
             mapping.setMinioPath(upload);
             mapping.setFolderId(folderId);
             mapping.setAnnotationStatus("0");
             mapping.setCreateBy(getUsername());
+            mapping.setFileName(name);
             filePathMappingList.add(mapping);
         }
         int i = filePathMappingService.insertBatchFilePathMapping(filePathMappingList);
