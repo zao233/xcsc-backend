@@ -80,12 +80,12 @@ public class FolderPathServiceImpl implements IFolderPathService {
     /**
      * 批量删除文件夹
      *
-     * @param ids 需要删除的文件夹主键
+     * @param bizIds 需要删除的文件夹主键
      * @return 结果
      */
     @Override
-    public int deleteFolderPathByIds(Long[] ids) {
-        return folderPathMapper.deleteFolderPathByIds(ids);
+    public int deleteFolderPathByBizIds(String[] bizIds) {
+        return folderPathMapper.deleteFolderPathByIds(bizIds);
     }
 
     /**

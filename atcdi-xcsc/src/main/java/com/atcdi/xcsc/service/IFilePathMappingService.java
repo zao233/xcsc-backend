@@ -18,6 +18,13 @@ public interface IFilePathMappingService {
      * @return 文件
      */
     public FilePathMapping selectFilePathMappingById(Long id);
+    /**
+     * 查询文件
+     *
+     * @param ids 文件主键
+     * @return 文件
+     */
+    public List<String> selectMinioPathMappingByIds(Long[] ids);
 
     /**
      * 查询文件列表

@@ -77,7 +77,7 @@ public class FilePathMapping extends BaseEntity {
      * 事件时间
      */
     @Excel(name = "事件时间")
-    private Date eventTime;
+    private String eventTime;
 
     /**
      * 位置信息

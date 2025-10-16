@@ -38,6 +38,11 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
         return filePathMappingMapper.selectFilePathMappingById(id);
     }
 
+    @Override
+    public List<String> selectMinioPathMappingByIds(Long[] ids) {
+        return filePathMappingMapper.selectMinioPathMappingByIds(ids);
+    }
+
     /**
      * 查询文件列表
      *

@@ -87,6 +87,12 @@
             <if test="personNames != null and personNames != ''">and person_names like concat('%', #{personNames}, '%')</if>
         </where>
     </select>
+    <select id="selectMinioPathMappingByIds" resultType="java.lang.String">
+        select minio_path from file_path_mapping where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
 
     <insert id="insertFilePathMapping" parameterType="FilePathMapping" useGeneratedKeys="true" keyProperty="id">
         insert into file_path_mapping

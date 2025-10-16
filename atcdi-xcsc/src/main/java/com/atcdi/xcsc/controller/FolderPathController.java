@@ -84,9 +84,9 @@ public class FolderPathController extends BaseController {
      * 删除文件夹
      */
 //    @PreAuthorize("@ss.hasPermi('xcsc:folderPath:remove')")
-    @DeleteMapping("/{ids}")
+    @DeleteMapping("/{bizIds}")
     @Anonymous
-    public AjaxResult remove(@PathVariable Long[] ids) {
-        return toAjax(iFolderPathService.deleteFolderPathByIds(ids));
+    public AjaxResult remove(@PathVariable String[] bizIds) {
+        return toAjax(iFolderPathService.deleteFolderPathByBizIds(bizIds));
     }
 }

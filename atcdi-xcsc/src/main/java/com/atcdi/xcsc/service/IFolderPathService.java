@@ -46,10 +46,10 @@ public interface IFolderPathService {
     /**
      * 批量删除文件夹
      *
-     * @param ids 需要删除的文件夹主键集合
+     * @param bizIds 需要删除的文件夹主键集合
      * @return 结果
      */
-    public int deleteFolderPathByIds(Long[] ids);
+    public int deleteFolderPathByBizIds(String[] bizIds);
 
     /**
      * 删除文件夹信息

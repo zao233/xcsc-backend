@@ -71,7 +71,7 @@
     </delete>
 
     <delete id="deleteFolderPathByIds" parameterType="String">
-        delete from folder_path where id in
+        delete from folder_path where biz_id in
         <foreach item="id" collection="array" open="(" separator="," close=")">
             #{id}
         </foreach>

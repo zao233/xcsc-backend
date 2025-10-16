@@ -56,8 +56,8 @@ public interface FolderPathMapper {
     /**
      * 批量删除文件夹
      *
-     * @param ids 需要删除的数据主键集合
+     * @param bizIds 需要删除的数据主键集合
      * @return 结果
      */
-    public int deleteFolderPathByIds(Long[] ids);
+    public int deleteFolderPathByIds(String[] bizIds);
 }

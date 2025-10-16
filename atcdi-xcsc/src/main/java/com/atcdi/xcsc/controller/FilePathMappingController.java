@@ -7,8 +7,10 @@ import com.atcdi.common.utils.poi.ExcelUtil;
 import com.atcdi.xcsc.domain.FilePathMapping;
 import com.atcdi.xcsc.service.IFilePathMappingService;
 import com.atcdi.xcsc.service.ISysFileService;
+import com.atcdi.xcsc.util.FileInfoExtractor;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -29,6 +31,10 @@ public class FilePathMappingController extends BaseController {
     private IFilePathMappingService filePathMappingService;
     @Autowired
     private ISysFileService sysFileService;
+    @Autowired
+    private FileInfoExtractor fileInfoExtractor;
+    @Value(value = "${ai.url}")
+    private String aiPostUrl;
 
     /**
      * 查询文件列表
@@ -103,14 +109,10 @@ public class FilePathMappingController extends BaseController {
     @Anonymous
     public AjaxResult remove(@PathVariable Long[] ids) {
         List<String> filePath = new ArrayList<>();
-        for (Long id : ids) {
-            FilePathMapping filePathMapping = filePathMappingService.selectFilePathMappingById(id);
-            String url = filePathMapping.getMinioPath();
-            // 固定前缀（需移除的部分）
-            String prefix = "http://172.16.133.149:9000/xcsc/";
+        List<String> strings = filePathMappingService.selectMinioPathMappingByIds(ids);
+        for (String string : strings) {
             // 移除前缀，保留目标字符串
-            String path = url.replaceFirst(prefix, "");
-            filePath.add(path);
+            string.replaceFirst(aiPostUrl, "");
         }
         boolean minioDeleteSuccess = sysFileService.removeObjects(filePath);
         if (!minioDeleteSuccess) {
@@ -123,31 +125,38 @@ public class FilePathMappingController extends BaseController {
     /**
      * 批量上传
      *
-     * @param files
-     * @return
-     * @throws Exception
+     //     * @param files
+     //     * @return
+     //     * @throws Exception
      */
     @PostMapping("/uploads")
     @Anonymous
     public AjaxResult uploadFiles(@RequestParam("files") MultipartFile[] files,
+                                  @RequestParam("eventTimes") String[] eventTimes,
                                   @RequestParam("folderId") String folderId,
                                   @RequestParam("folderPath") String folderPath
     ) {
+        if (files.length != eventTimes.length) {
+            throw new RuntimeException("文件数量和创建时间不一致");
+        }
         // 上传文件路径
         List<FilePathMapping> filePathMappingList = new ArrayList<>();
-        for (MultipartFile file : files) {
+        for (int i = 0; i < files.length; i++) {
+            MultipartFile file = files[i];
             String upload = sysFileService.uploadFile(file, folderPath + "/" + file.getOriginalFilename());
-            String name = file.getOriginalFilename();
             FilePathMapping mapping = new FilePathMapping();
             mapping.setCreateTime(new Date());
             mapping.setMinioPath(upload);
             mapping.setFolderId(folderId);
             mapping.setAnnotationStatus("0");
             mapping.setCreateBy(getUsername());
-            mapping.setFileName(name);
+            mapping.setFileName(file.getOriginalFilename());
+            mapping.setFileSize(String.valueOf(fileInfoExtractor.getFileSizeInMB(file)));
+            mapping.setFileType(fileInfoExtractor.getFileType(file));
+            mapping.setFileResolution(fileInfoExtractor.getImageResolution(file));
+            mapping.setEventTime(eventTimes[i]);
             filePathMappingList.add(mapping);
         }
-        int i = filePathMappingService.insertBatchFilePathMapping(filePathMappingList);
-        return success(i);
+        return success(filePathMappingService.insertBatchFilePathMapping(filePathMappingList));
     }
 }

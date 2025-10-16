@@ -65,4 +65,6 @@ public interface FilePathMappingMapper {
      * @return 结果
      */
     public int deleteFilePathMappingByIds(Long[] ids);
+
+    List<String> selectMinioPathMappingByIds(Long[] ids);
 }
