@@ -73,4 +73,58 @@ public class FilePathMapping extends BaseEntity {
     @Excel(name = "文件名")
     private String fileName;
 
+    /**
+     * 事件时间
+     */
+    @Excel(name = "事件时间")
+    private Date eventTime;
+
+    /**
+     * 位置信息
+     */
+    @Excel(name = "位置信息")
+    private String locationInfo;
+
+    /**
+     * 建筑名称
+     */
+    @Excel(name = "建筑名称")
+    private String buildingNames;
+
+    /**
+     * 人物姓名
+     */
+    @Excel(name = "人物姓名")
+    private String personNames;
+
+    /**
+     * 相关主题
+     */
+    @Excel(name = "相关主题")
+    private String relatedThemes;
+
+    /**
+     * 专有名词
+     */
+    @Excel(name = "专有名称")
+    private String properNouns;
+
+    /**
+     * 文件尺寸
+     */
+    @Excel(name = "文件尺寸")
+    private String fileSize;
+
+    /**
+     * 类型
+     */
+    @Excel(name = "文件类型")
+    private String fileType;
+
+    /**
+     * 文件分辨率
+     */
+    @Excel(name = "文件分辨率")
+    private String fileResolution;
+
 }
