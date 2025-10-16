@@ -59,6 +59,16 @@ public interface FilePathMappingMapper {
     public int deleteFilePathMappingById(Long id);
 
     /**
+     * 删除文件
+     *
+     * @param folderId 文件夹主键
+     * @return 结果
+     */
+    public int deleteFilePathMappingByFolderIds(String[] folderId);
+
+    List<String> selectMinioPathMappingByFolderIds(String[] folderIds);
+
+    /**
      * 批量删除文件
      *
      * @param ids 需要删除的数据主键集合

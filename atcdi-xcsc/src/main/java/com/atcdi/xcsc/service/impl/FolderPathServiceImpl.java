@@ -4,13 +4,16 @@ import com.atcdi.common.utils.DateUtils;
 import com.atcdi.common.utils.StringUtils;
 import com.atcdi.common.utils.uuid.IdUtils;
 import com.atcdi.xcsc.domain.FolderPath;
+import com.atcdi.xcsc.mapper.FilePathMappingMapper;
 import com.atcdi.xcsc.mapper.FolderPathMapper;
 import com.atcdi.xcsc.service.IFolderPathService;
+import com.atcdi.xcsc.service.ISysFileService;
+import com.atcdi.xcsc.util.MinioConfig;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.util.CollectionUtils;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Date;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -23,6 +26,10 @@ import java.util.List;
 public class FolderPathServiceImpl implements IFolderPathService {
     @Autowired
     private FolderPathMapper folderPathMapper;
+    @Autowired
+    private FilePathMappingMapper filePathMappingMapper;
+    @Autowired
+    private ISysFileService iSysFileService;
 
     /**
      * 查询文件夹
@@ -84,7 +91,11 @@ public class FolderPathServiceImpl implements IFolderPathService {
      * @return 结果
      */
     @Override
+    @Transactional
     public int deleteFolderPathByBizIds(String[] bizIds) {
+        List<String> removePath = filePathMappingMapper.selectMinioPathMappingByFolderIds(bizIds);
+        iSysFileService.removeObjects(removePath);
+        filePathMappingMapper.deleteFilePathMappingByFolderIds(bizIds);
         return folderPathMapper.deleteFolderPathByIds(bizIds);
     }
 

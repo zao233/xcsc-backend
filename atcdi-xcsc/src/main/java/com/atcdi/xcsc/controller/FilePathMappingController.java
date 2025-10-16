@@ -10,7 +10,6 @@ import com.atcdi.xcsc.service.ISysFileService;
 import com.atcdi.xcsc.util.FileInfoExtractor;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -33,8 +32,6 @@ public class FilePathMappingController extends BaseController {
     private ISysFileService sysFileService;
     @Autowired
     private FileInfoExtractor fileInfoExtractor;
-    @Value(value = "${ai.url}")
-    private String aiPostUrl;
 
     /**
      * 查询文件列表
@@ -109,11 +106,6 @@ public class FilePathMappingController extends BaseController {
     @Anonymous
     public AjaxResult remove(@PathVariable Long[] ids) {
         List<String> filePath = new ArrayList<>();
-        List<String> strings = filePathMappingService.selectMinioPathMappingByIds(ids);
-        for (String string : strings) {
-            // 移除前缀，保留目标字符串
-            string.replaceFirst(aiPostUrl, "");
-        }
         boolean minioDeleteSuccess = sysFileService.removeObjects(filePath);
         if (!minioDeleteSuccess) {
             // MinIO删除失败，返回明确错误信息
@@ -143,7 +135,8 @@ public class FilePathMappingController extends BaseController {
         List<FilePathMapping> filePathMappingList = new ArrayList<>();
         for (int i = 0; i < files.length; i++) {
             MultipartFile file = files[i];
-            String upload = sysFileService.uploadFile(file, folderPath + "/" + file.getOriginalFilename());
+            String localPath = folderPath + "/" + file.getOriginalFilename();
+            String upload = sysFileService.uploadFile(file, localPath);
             FilePathMapping mapping = new FilePathMapping();
             mapping.setCreateTime(new Date());
             mapping.setMinioPath(upload);
@@ -155,6 +148,7 @@ public class FilePathMappingController extends BaseController {
             mapping.setFileType(fileInfoExtractor.getFileType(file));
             mapping.setFileResolution(fileInfoExtractor.getImageResolution(file));
             mapping.setEventTime(eventTimes[i]);
+            mapping.setLocalPath(localPath);
             filePathMappingList.add(mapping);
         }
         return success(filePathMappingService.insertBatchFilePathMapping(filePathMappingList));

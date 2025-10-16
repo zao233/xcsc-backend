@@ -34,6 +34,12 @@ public class FilePathMapping extends BaseEntity {
     private String minioPath;
 
     /**
+     * 本地地址
+     */
+    @Excel(name = "本地地址")
+    private String localPath;
+
+    /**
      * 标注状态
      */
     @Excel(name = "标注状态")
