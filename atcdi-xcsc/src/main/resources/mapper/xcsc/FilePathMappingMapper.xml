@@ -70,6 +70,12 @@
             <if test="properNouns != null and properNouns != ''">and proper_nouns like concat('%', #{properNouns}, '%')</if>
             <if test="fileSize != null">and file_size = #{fileSize}</if>
             <if test="fileType != null and fileType != ''">and file_type = #{fileType}</if>
+            <if test="fileTypeList != null and fileTypeList.size() > 0">
+                and file_type in
+                <foreach collection="fileTypeList" item="type" open="(" separator="," close=")">
+                    #{type}
+                </foreach>
+            </if>
             <if test="createTime != null and createTime != null"> and create_time BETWEEN #{createStartTime} AND #{createEndTime}</if>
             <if test="fileResolution != null and fileResolution != ''">and file_resolution = #{fileResolution}</if>
         </where>

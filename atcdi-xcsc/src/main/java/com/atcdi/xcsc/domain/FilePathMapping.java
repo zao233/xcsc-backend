@@ -5,6 +5,7 @@ import com.atcdi.common.core.domain.BaseEntity;
 import lombok.Data;
 
 import java.util.Date;
+import java.util.List;
 
 /**
  * 板块对象 xcsc_section
@@ -138,6 +139,12 @@ public class FilePathMapping extends BaseEntity {
      */
     @Excel(name = "文件类型")
     private String fileType;
+
+    /**
+     * 类型传参
+     */
+    @Excel(name = "文件类型传参")
+    private List<String> fileTypeList;
 
     /**
      * 文件分辨率
