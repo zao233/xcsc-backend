@@ -8,9 +8,12 @@ import com.atcdi.xcsc.util.AnnotationFileComponent;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import static com.atcdi.common.utils.SecurityUtils.getUsername;
 
@@ -53,6 +56,21 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
     public List<FilePathMapping> selectFilePathMappingList(FilePathMapping FilePathMapping) {
         List<FilePathMapping> filePathMappingList = filePathMappingMapper.selectFilePathMappingList(FilePathMapping);
         return filePathMappingList;
+    }
+
+    @Override
+    public Map<LocalDate, List<FilePathMapping>> selectFilePathMappingMap(FilePathMapping FilePathMapping) {
+        List<FilePathMapping> filePathMappingList = filePathMappingMapper.selectFilePathMappingList(FilePathMapping);
+        Map<LocalDate, List<FilePathMapping>> collect = filePathMappingList.stream()
+                .collect(Collectors.groupingBy(
+                        mapping -> {
+                            // 将 Date 转换为 LocalDate（精确到天），指定时区（避免默认时区问题）
+                            return mapping.getCreateTime().toInstant()
+                                    .atZone(ZoneId.systemDefault()) // 或指定具体时区，如 ZoneId.of("Asia/Shanghai")
+                                    .toLocalDate();
+                        }
+                ));
+        return collect;
     }
 
     @Override

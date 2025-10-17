@@ -2,7 +2,9 @@ package com.atcdi.xcsc.service;
 
 import com.atcdi.xcsc.domain.FilePathMapping;
 
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 文件Service接口
@@ -33,6 +35,14 @@ public interface IFilePathMappingService {
      * @return 文件集合
      */
     public List<FilePathMapping> selectFilePathMappingList(FilePathMapping FilePathMapping);
+
+    /**
+     * 首页分组查询文件列表
+     *
+     * @param FilePathMapping 文件
+     * @return 文件集合
+     */
+    public Map<LocalDate, List<FilePathMapping>> selectFilePathMappingMap(FilePathMapping FilePathMapping);
 
     /**
      * 批量标注效果

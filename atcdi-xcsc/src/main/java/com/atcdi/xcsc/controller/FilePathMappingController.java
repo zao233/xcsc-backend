@@ -13,9 +13,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 文件逻辑
@@ -42,6 +44,17 @@ public class FilePathMappingController extends BaseController {
     public AjaxResult list(FilePathMapping FilePathMapping) {
         List<FilePathMapping> list = filePathMappingService.selectFilePathMappingList(FilePathMapping);
         return success(list);
+    }
+
+    /**
+     * 首页文件列表,按照日期进行分类
+     */
+//    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:list')")
+    @GetMapping("/index/list")
+    @Anonymous
+    public AjaxResult indexList(FilePathMapping FilePathMapping) {
+        Map<LocalDate, List<FilePathMapping>> map = filePathMappingService.selectFilePathMappingMap(FilePathMapping);
+        return success(map);
     }
 
     /**
