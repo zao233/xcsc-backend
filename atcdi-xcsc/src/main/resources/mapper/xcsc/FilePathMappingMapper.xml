@@ -57,7 +57,7 @@
             <if test="folderId != null  and folderId != ''">and folder_id = #{folderId}</if>
             <if test="id != null  and id != ''">and id = #{id}</if>
             <if test="minioPath != null  and minioPath != ''">and minio_path = #{minioPath}</if>
-            <if test="localPath != null  and localPath != ''">and local_path = #{localPath}</if>
+            <if test="localPath != null  and localPath != ''">and local_path LIKE CONCAT(#{localPath}, '%')</if>
             <if test="annotationStatus != null  and annotationStatus != ''">and annotation_status = #{annotationStatus}</if>
             <if test="fileName != null and fileName != ''">and file_name like concat('%', #{fileName}, '%')</if>
             <if test="createBy != null ">and create_by = #{createBy}</if>
