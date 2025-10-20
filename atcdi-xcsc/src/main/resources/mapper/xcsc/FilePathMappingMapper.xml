@@ -17,6 +17,7 @@
         <result property="buildingNames" column="building_names"/>
         <result property="relatedThemes" column="related_themes"/>
         <result property="properNouns" column="proper_nouns"/>
+        <result property="supplementAnnotation" column="supplement_annotation"/>
         <result property="fileName" column="file_name"/>
         <result property="fileSize" column="file_size"/>
         <result property="fileType" column="file_type"/>
@@ -40,6 +41,7 @@
                building_names,
                related_themes,
                proper_nouns,
+               supplement_annotation,
                file_name,
                file_size,
                file_type,
@@ -68,6 +70,7 @@
             <if test="buildingNames != null and buildingNames != ''">and building_names like concat('%', #{buildingNames}, '%')</if>
             <if test="annotationContent != null and annotationContent != ''">and annotation_content like concat('%', #{annotationContent}, '%')</if>
             <if test="properNouns != null and properNouns != ''">and proper_nouns like concat('%', #{properNouns}, '%')</if>
+            <if test="supplementAnnotation != null and supplementAnnotation != ''">and supplement_annotation like concat('%', #{supplementAnnotation}, '%')</if>
             <if test="fileSize != null">and file_size = #{fileSize}</if>
             <if test="fileType != null and fileType != ''">and file_type = #{fileType}</if>
             <if test="fileTypeList != null and fileTypeList.size() > 0">
@@ -124,6 +127,7 @@
             <if test="buildingNames != null and buildingNames != ''">building_names,</if>
             <if test="relatedThemes != null and relatedThemes != ''">related_themes,</if>
             <if test="properNouns != null and properNouns != ''">proper_nouns,</if>
+            <if test="supplementAnnotation != null and supplementAnnotation != ''">supplement_annotation,</if>
             <if test="fileName != null and fileName != ''">file_name,</if>
             <if test="fileSize != null">file_size,</if>
             <if test="fileType != null and fileType != ''">file_type,</if>
@@ -145,6 +149,7 @@
             <if test="buildingNames != null and buildingNames != ''">#{buildingNames},</if>
             <if test="relatedThemes != null and relatedThemes != ''">#{relatedThemes},</if>
             <if test="properNouns != null and properNouns != ''">#{properNouns},</if>
+            <if test="supplementAnnotation != null and supplementAnnotation != ''">#{supplementAnnotation},</if>
             <if test="fileName != null and fileName != ''">#{fileName},</if>
             <if test="fileSize != null">#{fileSize},</if>
             <if test="fileType != null and fileType != ''">#{fileType},</if>
@@ -171,6 +176,7 @@
                 <if test="item.buildingNames != null and item.buildingNames != ''">building_names,</if>
                 <if test="item.relatedThemes != null and item.relatedThemes != ''">related_themes,</if>
                 <if test="item.properNouns != null and item.properNouns != ''">proper_nouns,</if>
+                <if test="item.supplementAnnotation != null and item.supplementAnnotation != ''">supplement_annotation,</if>
                 <if test="item.fileName != null and item.fileName != ''">file_name,</if>
                 <if test="item.fileSize != null">file_size,</if>
                 <if test="item.fileType != null and item.fileType != ''">file_type,</if>
@@ -192,6 +198,7 @@
                 <if test="item.buildingNames != null and item.buildingNames != ''">#{item.buildingNames},</if>
                 <if test="item.relatedThemes != null and item.relatedThemes != ''">#{item.relatedThemes},</if>
                 <if test="item.properNouns != null and item.properNouns != ''">#{item.properNouns},</if>
+                <if test="item.supplementAnnotation != null and item.supplementAnnotation != ''">#{item.supplementAnnotation},</if>
                 <if test="item.fileName != null and item.fileName != ''">#{item.fileName},</if>
                 <if test="item.fileSize != null">#{item.fileSize},</if>
                 <if test="item.fileType != null and item.fileType != ''">#{item.fileType},</if>
@@ -218,6 +225,7 @@
             <if test="buildingNames != null and buildingNames != ''">building_names = #{buildingNames},</if>
             <if test="relatedThemes != null and relatedThemes != ''">related_themes = #{relatedThemes},</if>
             <if test="properNouns != null and properNouns != ''">proper_nouns = #{properNouns},</if>
+            <if test="supplementAnnotation != null and supplementAnnotation != ''">supplement_annotation = #{supplementAnnotation},</if>
             <if test="fileName != null and fileName != ''">file_name = #{fileName},</if>
             <if test="fileSize != null">file_size = #{fileSize},</if>
             <if test="fileType != null and fileType != ''">file_type = #{fileType},</if>

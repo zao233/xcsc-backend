@@ -129,6 +129,12 @@ public class FilePathMapping extends BaseEntity {
     private String properNouns;
 
     /**
+     * 补充标签
+     */
+    @Excel(name = "补充标签")
+    private String supplementAnnotation;
+
+    /**
      * 文件尺寸
      */
     @Excel(name = "文件尺寸")
