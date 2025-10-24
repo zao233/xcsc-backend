@@ -79,7 +79,7 @@
                     #{type}
                 </foreach>
             </if>
-            <if test="createTime != null and createTime != null"> and create_time BETWEEN #{createStartTime} AND #{createEndTime}</if>
+            <if test="createStartTime != null and createStartTime != '' and createEndTime != null and createEndTime != ''"> and create_time BETWEEN #{createStartTime} AND #{createEndTime}</if>
             <if test="fileResolution != null and fileResolution != ''">and file_resolution = #{fileResolution}</if>
         </where>
     </select>

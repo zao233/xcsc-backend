@@ -359,6 +359,7 @@ public class MinioSysFileServiceImpl implements ISysFileService {
                     .bucket(bucketName)
                     .object(objectName)
                     .build());
+            log.info("文件预览链接{}",previewUrl);
         } catch (Exception e) {
             log.error("获取文件预览外链失败{}", e.getMessage());
             return previewUrl;
