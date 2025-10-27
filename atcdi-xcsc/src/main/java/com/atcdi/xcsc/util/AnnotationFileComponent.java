@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,8 +22,10 @@ import static com.atcdi.common.constant.HttpStatus.SUCCESS;
 public class AnnotationFileComponent {
     @Autowired
     private RestTemplate restTemplate;
-    @Value(value = "${ai.url}")
-    private String aiPostUrl;
+    @Value(value = "${ai.url_annotation}")
+    private String aiPostUrlAnnotation;
+    @Value(value = "${ai.url_face}")
+    private String aiPostUrlFace;
 
     /**
      * 定时任务调用批注接口
@@ -37,38 +40,71 @@ public class AnnotationFileComponent {
      * @param filePathMappingList
      * @return
      */
-    public Map<Long, String> requestAiCommon(List<FilePathMapping> filePathMappingList) {
-        Map<Long, String> map = new HashMap<>();
+    public Map<Long, Map<String, String>> requestAiCommon(List<FilePathMapping> filePathMappingList) {
+        Map<Long, Map<String, String>> resultMap = new HashMap<>();
         for (FilePathMapping mapping : filePathMappingList) {
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
-            // 使用 UriComponentsBuilder 构建带查询参数的URL
-            String urlWithParams = UriComponentsBuilder.fromHttpUrl(aiPostUrl).queryParam("file_url", mapping.getMinioPath()).toUriString();
+
+            // 构建带查询参数的URL
+            String urlWithParamsAnnotation = UriComponentsBuilder.fromHttpUrl(aiPostUrlAnnotation)
+                    .queryParam("file_url", mapping.getMinioPath())
+                    .toUriString();
+            String urlWithParamsFace = UriComponentsBuilder.fromHttpUrl(aiPostUrlFace)
+                    .queryParam("image_url", mapping.getMinioPath())
+                    .toUriString();
 
             HttpEntity<String> entity = new HttpEntity<>(headers);
-
+            Object resultAnnotation = null;
+            Object resultFace = null;
+            String annotationStr;
+            String faceStr;
             try {
-                ResponseEntity<AjaxResult> response = restTemplate.postForEntity(urlWithParams, entity, AjaxResult.class);
-                // 替换第64行附近的代码为以下内容：
-                if (SUCCESS == response.getStatusCode().value()) {
-                    // 假设 AjaxResult 中的 data 字段即为所需数据
-                    AjaxResult ajaxResult = response.getBody();
-                    Object object = ajaxResult.get("data");
-                    ObjectMapper objectMapper = new ObjectMapper();
-                    try {
-                        String jsonString = objectMapper.writeValueAsString(object);
-                        map.put(mapping.getId(), jsonString);
-                    } catch (JsonProcessingException e) {
-                        map.put(mapping.getId(), "{}");
-                    }
-
+                // 调用自动标注接口
+                ResponseEntity<AjaxResult> responseAnnotation = restTemplate.postForEntity(
+                        urlWithParamsAnnotation, entity, AjaxResult.class);
+                if (SUCCESS == responseAnnotation.getStatusCode().value() && responseAnnotation.getBody() != null) {
+                    resultAnnotation = responseAnnotation.getBody().get("data");
                 }
+                // 调用人脸识别接口
+                ResponseEntity<AjaxResult> responseFace = restTemplate.postForEntity(
+                        urlWithParamsFace, entity, AjaxResult.class);
+                List<String> faceList = null;
+                if (SUCCESS == responseFace.getStatusCode().value() && responseFace.getBody() != null) {
+                    AjaxResult ajaxResult = responseFace.getBody();
+                    resultFace = ajaxResult.get("name_lst");
+                    if (resultFace instanceof List<?>) {
+                        faceList = (List<String>) resultFace;
+                    } else {
+                        // 类型不符时的处理（如日志记录）
+                        faceList = Collections.emptyList();
+                        System.err.println("name_lst 不是 List 类型，无法解析名字");
+                    }
+                }
+                try {
+                    // 用 ObjectMapper 将 Map 序列化为 JSON 字符串
+                    annotationStr = new ObjectMapper().writeValueAsString(resultAnnotation);
+                    faceStr = String.join(",", faceList );
+                } catch (JsonProcessingException e) {
+                    annotationStr = "{}"; // 序列化失败时的默认值
+                    faceStr = "{}";
+                }
+                // 合并两个结果为Map
+                Map<String, String> combinedResult = new HashMap<>();
+                combinedResult.put("annotationAiResult", annotationStr);
+                combinedResult.put("faceAiResult", faceStr);
+                // 直接存入结果Map（不序列化）
+                resultMap.put(mapping.getId(), combinedResult);
+
             } catch (Exception e) {
-                System.err.println("Error calling AI service for file: " + mapping.getMinioPath() + ", error: " + e.getMessage());
+                // 异常处理：存入包含错误信息的Map
+                Map<String, String> errorMap = new HashMap<>();
+                String errorMsg = "调用AI接口失败：" + e.getMessage();
+                errorMap.put("error", errorMsg);
+                resultMap.put(mapping.getId(), errorMap);
+                System.err.println("处理文件失败：" + mapping.getMinioPath() + "，错误：" + errorMsg);
             }
         }
-
-        return map;
-
+        return resultMap;
     }
 }

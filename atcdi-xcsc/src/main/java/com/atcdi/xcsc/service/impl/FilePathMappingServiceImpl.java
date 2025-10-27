@@ -6,6 +6,7 @@ import com.atcdi.xcsc.mapper.FilePathMappingMapper;
 import com.atcdi.xcsc.service.IFilePathMappingService;
 import com.atcdi.xcsc.util.AnnotationFileComponent;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -74,16 +75,19 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
     }
 
     @Override
-    public List<FilePathMapping> selectFilePathMappingAnnotation(FilePathMapping filePathMapping) {
+    public List<FilePathMapping> selectFilePathMappingAnnotation(FilePathMapping filePathMapping){
         List<FilePathMapping> filePathMappingList = filePathMappingMapper.selectFilePathMappingList(filePathMapping);
-        Map<Long, String> map = annotationFileComponent.requestAiCommon(filePathMappingList);
-        for (Map.Entry<Long, String> entry : map.entrySet()) {
+        Map<Long, Map<String, String>> map = annotationFileComponent.requestAiCommon(filePathMappingList);
+        for (Map.Entry<Long, Map<String, String>> entry : map.entrySet()) {
             Long key = entry.getKey();    // 获取键
-            String value = entry.getValue();  // 获取值
+            Map<String, String> value = entry.getValue();  // 获取值
             System.out.println(value);
+            String annotation = value.get("annotationAiResult");
+            String facelist = value.get("faceAiResult");
             FilePathMapping mapping = new FilePathMapping();
             mapping.setId(key);
-            mapping.setAnnotationContent(value);
+            mapping.setAnnotationContent(annotation);
+            mapping.setPersonNames(facelist);
             mapping.setAnnotationStatus("1");
             mapping.setUpdateBy("AI");
             mapping.setUpdateTime(new Date());
