@@ -70,6 +70,7 @@
             <if test="buildingNames != null and buildingNames != ''">and building_names like concat('%', #{buildingNames}, '%')</if>
             <if test="annotationContent != null and annotationContent != ''">and annotation_content like concat('%', #{annotationContent}, '%')</if>
             <if test="properNouns != null and properNouns != ''">and proper_nouns like concat('%', #{properNouns}, '%')</if>
+            <if test="relatedThemes != null and relatedThemes != ''">and related_themes like concat('%', #{relatedThemes}, '%')</if>
             <if test="supplementAnnotation != null and supplementAnnotation != ''">and supplement_annotation like concat('%', #{supplementAnnotation}, '%')</if>
             <if test="fileSize != null">and file_size = #{fileSize}</if>
             <if test="fileType != null and fileType != ''">and file_type = #{fileType}</if>
@@ -81,6 +82,15 @@
             </if>
             <if test="createStartTime != null and createStartTime != '' and createEndTime != null and createEndTime != ''"> and create_time BETWEEN #{createStartTime} AND #{createEndTime}</if>
             <if test="fileResolution != null and fileResolution != ''">and file_resolution = #{fileResolution}</if>
+            <if test="keyWords != null and keyWords != ''">and (
+                person_names LIKE CONCAT('%', #{keyWords}, '%')
+                OR location_info LIKE CONCAT('%', #{keyWords}, '%')
+                OR proper_nouns LIKE CONCAT('%', #{keyWords}, '%')
+                OR building_names LIKE CONCAT('%', #{keyWords}, '%')
+                OR related_themes LIKE CONCAT('%', #{keyWords}, '%')
+                OR annotation_content LIKE CONCAT('%', #{keyWords}, '%')
+                OR supplement_annotation LIKE CONCAT('%', #{keyWords}, '%')
+            )</if>
         </where>
     </select>
 

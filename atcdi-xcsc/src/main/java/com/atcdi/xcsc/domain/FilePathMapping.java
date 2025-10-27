@@ -158,4 +158,10 @@ public class FilePathMapping extends BaseEntity {
     @Excel(name = "文件分辨率")
     private String fileResolution;
 
+    /**
+     * 关键词
+     */
+    @Excel(name = "关键词")
+    private String keyWords;
+
 }

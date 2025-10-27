@@ -119,6 +119,7 @@ public class FilePathMappingController extends BaseController {
     @Anonymous
     public AjaxResult remove(@PathVariable Long[] ids) {
         List<String> filePath = new ArrayList<>();
+//        List<String> filePath = filePathMappingService.selectMinioPathMappingByIds(ids);
         boolean minioDeleteSuccess = sysFileService.removeObjects(filePath);
         if (!minioDeleteSuccess) {
             // MinIO删除失败，返回明确错误信息
