@@ -11,10 +11,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 import static com.atcdi.common.constant.HttpStatus.SUCCESS;
 
@@ -26,7 +23,22 @@ public class AnnotationFileComponent {
     private String aiPostUrlAnnotation;
     @Value(value = "${ai.url_face}")
     private String aiPostUrlFace;
-
+    /**
+     * 工具方法：获取文件后缀（包含"."，如".jpg"）
+     * @param filePath 文件路径或URL
+     * @return 文件后缀（如".mp4"、".png"），无后缀返回空字符串
+     */
+    private String getFileSuffix(String filePath) {
+        if (filePath == null || filePath.isEmpty()) {
+            return "";
+        }
+        int lastDotIndex = filePath.lastIndexOf(".");
+        // 确保"."不是最后一个字符，且后面有内容（避免".xxx/"这种路径后缀）
+        if (lastDotIndex != -1 && lastDotIndex < filePath.length() - 1) {
+            return filePath.substring(lastDotIndex);
+        }
+        return "";
+    }
     /**
      * 定时任务调用批注接口
      */
@@ -42,16 +54,22 @@ public class AnnotationFileComponent {
      */
     public Map<Long, Map<String, String>> requestAiCommon(List<FilePathMapping> filePathMappingList) {
         Map<Long, Map<String, String>> resultMap = new HashMap<>();
+        Set<String> SUPPORTED_IMAGE_SUFFIXES = new HashSet<>(Arrays.asList(
+                "jpg", "jpeg", "png", "bmp", "gif"
+        ));
+        Set<String> SUPPORTED_DOCUMENT_SUFFIXES = new HashSet<>(Arrays.asList(
+                "docx", "pptx", "pdf"
+        ));
         for (FilePathMapping mapping : filePathMappingList) {
+            if(SUPPORTED_DOCUMENT_SUFFIXES.contains(mapping.getFileType())){
+                continue;
+            }
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
 
             // 构建带查询参数的URL
             String urlWithParamsAnnotation = UriComponentsBuilder.fromHttpUrl(aiPostUrlAnnotation)
                     .queryParam("file_url", mapping.getMinioPath())
-                    .toUriString();
-            String urlWithParamsFace = UriComponentsBuilder.fromHttpUrl(aiPostUrlFace)
-                    .queryParam("image_url", mapping.getMinioPath())
                     .toUriString();
 
             HttpEntity<String> entity = new HttpEntity<>(headers);
@@ -66,20 +84,31 @@ public class AnnotationFileComponent {
                 if (SUCCESS == responseAnnotation.getStatusCode().value() && responseAnnotation.getBody() != null) {
                     resultAnnotation = responseAnnotation.getBody().get("data");
                 }
-                // 调用人脸识别接口
-                ResponseEntity<AjaxResult> responseFace = restTemplate.postForEntity(
-                        urlWithParamsFace, entity, AjaxResult.class);
-                List<String> faceList = null;
-                if (SUCCESS == responseFace.getStatusCode().value() && responseFace.getBody() != null) {
-                    AjaxResult ajaxResult = responseFace.getBody();
-                    resultFace = ajaxResult.get("name_lst");
-                    if (resultFace instanceof List<?>) {
-                        faceList = (List<String>) resultFace;
-                    } else {
-                        // 类型不符时的处理（如日志记录）
-                        faceList = Collections.emptyList();
-                        System.err.println("name_lst 不是 List 类型，无法解析名字");
+                List<String> faceList = new ArrayList<>();;
+                if (SUPPORTED_IMAGE_SUFFIXES.contains(mapping.getFileType())) {
+                    // 调用人脸识别接口
+                    String urlWithParamsFace = UriComponentsBuilder.fromHttpUrl(aiPostUrlFace)
+                            .queryParam("image_url", mapping.getMinioPath())
+                            .toUriString();
+                    ResponseEntity<AjaxResult> responseFace = restTemplate.postForEntity(
+                            urlWithParamsFace, entity, AjaxResult.class);
+                    if (SUCCESS == responseFace.getStatusCode().value() && responseFace.getBody() != null) {
+                        AjaxResult ajaxResult = responseFace.getBody();
+                        resultFace = ajaxResult.get("name_lst");
+                        if (resultFace instanceof List<?>) {
+                            faceList = (List<String>) resultFace;
+                        } else {
+                            // 类型不符时的处理（如日志记录）
+                            faceList = Collections.emptyList();
+                            System.err.println("name_lst 不是 List 类型，无法解析名字");
+                        }
+                        System.out.println(faceList);
                     }
+                }
+                else {
+                    // 非图片：记录日志，人脸结果返回空字符串
+                    faceList = Collections.emptyList();
+                    System.out.println("文件：" +mapping.getMinioPath() + "，后缀" + mapping.getFileType() + "不是支持的图片格式，跳过人脸识别接口");
                 }
                 try {
                     // 用 ObjectMapper 将 Map 序列化为 JSON 字符串

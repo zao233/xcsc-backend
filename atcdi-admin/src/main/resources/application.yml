@@ -62,9 +62,9 @@ spring:
   servlet:
      multipart:
        # 单个文件大小
-       max-file-size:  50MB
+       max-file-size:  100MB
        # 设置总上传的文件大小
-       max-request-size:  200MB
+       max-request-size:  500MB
   # 服务模块
   devtools:
     restart:
@@ -134,6 +134,6 @@ minio:
   url: http:/172.16.133.149:9000
   accessKey: minio@admin
   secretKey: minio@admin@secret
-  bucketName: xcsc
+  bucketName: test
   publicUrl: http:/172.16.133.149:9000
 

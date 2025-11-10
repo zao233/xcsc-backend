@@ -1,8 +1,10 @@
 package com.atcdi.xcsc.controller;
 
 import com.atcdi.common.annotation.Anonymous;
+import com.atcdi.common.annotation.Log;
 import com.atcdi.common.core.controller.BaseController;
 import com.atcdi.common.core.domain.AjaxResult;
+import com.atcdi.common.enums.BusinessType;
 import com.atcdi.common.utils.poi.ExcelUtil;
 import com.atcdi.xcsc.domain.FolderPath;
 import com.atcdi.xcsc.service.IFolderPathService;
@@ -64,6 +66,7 @@ public class FolderPathController extends BaseController {
      * 新增文件夹
      */
 //    @PreAuthorize("@ss.hasPermi('xcsc:folderPath:add')")
+    @Log(title = "新增文件夹", businessType = BusinessType.INSERT)
     @PostMapping
     @Anonymous
     public AjaxResult add(@RequestBody FolderPath folderPath) {
@@ -74,6 +77,7 @@ public class FolderPathController extends BaseController {
      * 修改文件夹
      */
 //    @PreAuthorize("@ss.hasPermi('xcsc:folderPath:edit')")
+    @Log(title = "修改文件夹", businessType = BusinessType.UPDATE)
     @PutMapping
     @Anonymous
     public AjaxResult edit(@RequestBody FolderPath folderPath) {
@@ -84,6 +88,7 @@ public class FolderPathController extends BaseController {
      * 删除文件夹
      */
 //    @PreAuthorize("@ss.hasPermi('xcsc:folderPath:remove')")
+    @Log(title = "删除文件夹", businessType = BusinessType.DELETE)
     @DeleteMapping("/{bizIds}")
     @Anonymous
     public AjaxResult remove(@PathVariable String[] bizIds) {

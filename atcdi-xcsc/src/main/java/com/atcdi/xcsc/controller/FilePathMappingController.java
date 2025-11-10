@@ -1,8 +1,10 @@
 package com.atcdi.xcsc.controller;
 
 import com.atcdi.common.annotation.Anonymous;
+import com.atcdi.common.annotation.Log;
 import com.atcdi.common.core.controller.BaseController;
 import com.atcdi.common.core.domain.AjaxResult;
+import com.atcdi.common.enums.BusinessType;
 import com.atcdi.common.utils.poi.ExcelUtil;
 import com.atcdi.xcsc.domain.FilePathMapping;
 import com.atcdi.xcsc.service.IFilePathMappingService;
@@ -10,6 +12,7 @@ import com.atcdi.xcsc.service.ISysFileService;
 import com.atcdi.xcsc.util.FileInfoExtractor;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -62,6 +65,7 @@ public class FilePathMappingController extends BaseController {
      *
      * @return
      */
+    @Log(title = "手动AI标注", businessType = BusinessType.UPDATE)
     @GetMapping("/handle")
     @Anonymous
     public AjaxResult handleAi(FilePathMapping FilePathMapping) {
@@ -95,6 +99,7 @@ public class FilePathMappingController extends BaseController {
      * 新增文件
      */
 //    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:add')")
+
     @PostMapping
     @Anonymous
     public AjaxResult add(@RequestBody FilePathMapping FilePathMapping) {
@@ -105,6 +110,7 @@ public class FilePathMappingController extends BaseController {
      * 修改文件
      */
 //    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:edit')")
+    @Log(title = "修改文件", businessType = BusinessType.UPDATE)
     @PutMapping
     @Anonymous
     public AjaxResult edit(@RequestBody FilePathMapping FilePathMapping) {
@@ -115,11 +121,12 @@ public class FilePathMappingController extends BaseController {
      * 删除文件
      */
 //    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:remove')")
+    @Log(title = "删除文件", businessType = BusinessType.DELETE)
     @DeleteMapping("/{ids}")
     @Anonymous
     public AjaxResult remove(@PathVariable Long[] ids) {
-        List<String> filePath = new ArrayList<>();
-//        List<String> filePath = filePathMappingService.selectMinioPathMappingByIds(ids);
+//        List<String> filePath = new ArrayList<>();
+        List<String> filePath = filePathMappingService.selectMinioPathMappingByIds(ids);
         boolean minioDeleteSuccess = sysFileService.removeObjects(filePath);
         if (!minioDeleteSuccess) {
             // MinIO删除失败，返回明确错误信息
@@ -135,6 +142,7 @@ public class FilePathMappingController extends BaseController {
      //     * @return
      //     * @throws Exception
      */
+    @Log(title = "上传文件", businessType = BusinessType.INSERT)
     @PostMapping("/uploads")
     @Anonymous
     public AjaxResult uploadFiles(@RequestParam("files") MultipartFile[] files,

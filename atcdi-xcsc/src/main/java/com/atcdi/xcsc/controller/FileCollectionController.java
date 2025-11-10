@@ -55,7 +55,7 @@ public class FileCollectionController extends BaseController
      * 新增收藏
      */
 //    @PreAuthorize("@ss.hasPermi('xcsc:fileCollection:add')")
-    @Log(title = "收藏", businessType = BusinessType.INSERT)
+    @Log(title = "新增收藏", businessType = BusinessType.INSERT)
     @PostMapping
     public AjaxResult add(@RequestBody FileCollection fileCollection)
     {
@@ -77,7 +77,7 @@ public class FileCollectionController extends BaseController
      * 删除收藏
      */
 //    @PreAuthorize("@ss.hasPermi('xcsc:fileCollection:remove')")
-    @Log(title = "收藏", businessType = BusinessType.DELETE)
+    @Log(title = "取消收藏", businessType = BusinessType.DELETE)
 	@DeleteMapping("/del")
     public AjaxResult remove(@RequestParam Long userId, @RequestParam Long fileId)
     {
