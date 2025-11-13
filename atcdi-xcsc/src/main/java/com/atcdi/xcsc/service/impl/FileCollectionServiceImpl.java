@@ -43,6 +43,7 @@ public class FileCollectionServiceImpl implements IFileCollectionService {
 
     @Override
     public int insertFileCollection(FileCollection fileCollection) {
+        fileCollection.setCreateBy(getUsername());
         return fileCollectionMapper.insertFileCollection(fileCollection);
     }
 
