@@ -2,6 +2,7 @@ package com.atcdi.xcsc.util;
 
 import com.atcdi.common.core.domain.AjaxResult;
 import com.atcdi.xcsc.domain.FilePathMapping;
+import com.atcdi.xcsc.domain.SearchHistory;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -9,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.util.DefaultUriBuilderFactory;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.*;
@@ -19,10 +21,13 @@ import static com.atcdi.common.constant.HttpStatus.SUCCESS;
 public class AnnotationFileComponent {
     @Autowired
     private RestTemplate restTemplate;
+
     @Value(value = "${ai.url_annotation}")
     private String aiPostUrlAnnotation;
     @Value(value = "${ai.url_face}")
     private String aiPostUrlFace;
+    @Value(value = "${ai.url_search}")
+    private String aiPostUrlSearch;
     /**
      * 工具方法：获取文件后缀（包含"."，如".jpg"）
      * @param filePath 文件路径或URL
@@ -84,7 +89,7 @@ public class AnnotationFileComponent {
                 if (SUCCESS == responseAnnotation.getStatusCode().value() && responseAnnotation.getBody() != null) {
                     resultAnnotation = responseAnnotation.getBody().get("data");
                 }
-                List<String> faceList = new ArrayList<>();;
+                List<String> faceList = new ArrayList<>();
                 if (SUPPORTED_IMAGE_SUFFIXES.contains(mapping.getFileType())) {
                     // 调用人脸识别接口
                     String urlWithParamsFace = UriComponentsBuilder.fromHttpUrl(aiPostUrlFace)
@@ -135,5 +140,36 @@ public class AnnotationFileComponent {
             }
         }
         return resultMap;
+    }
+
+    /**
+     * Ai搜索调用
+     */
+    public String requestAiSearch(SearchHistory searchHistory){
+        //f
+        DefaultUriBuilderFactory uriBuilderFactory = new DefaultUriBuilderFactory();
+        uriBuilderFactory.setEncodingMode(DefaultUriBuilderFactory.EncodingMode.VALUES_ONLY);
+        restTemplate.setUriTemplateHandler(uriBuilderFactory);
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        // 构建带查询参数的URL
+        System.out.println("后端接收的关键词：" + searchHistory.getQuery());
+        String urlWithParamsSearch = UriComponentsBuilder.fromHttpUrl(aiPostUrlSearch)
+                .queryParam("query", searchHistory.getQuery())
+                .toUriString();
+        List<String> searchList = new ArrayList<>();
+        Object resultSearch = null;
+        String searchStr;
+        HttpEntity<String> entity = new HttpEntity<>(headers);
+        ResponseEntity<AjaxResult> responseSearch = restTemplate.postForEntity(
+                urlWithParamsSearch, entity, AjaxResult.class);
+        if (SUCCESS == responseSearch.getStatusCode().value() && responseSearch.getBody() != null) {
+            resultSearch = responseSearch.getBody().get("data");
+
+        }
+        searchList = (List<String>) resultSearch;
+        searchStr = String.join(",", searchList );
+        return searchStr;
     }
 }

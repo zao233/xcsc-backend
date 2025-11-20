@@ -77,4 +77,6 @@ public interface FilePathMappingMapper {
     public int deleteFilePathMappingByIds(Long[] ids);
 
     List<String> selectMinioPathMappingByIds(Long[] ids);
+
+    List<FilePathMapping> selectFilePathMappingByIds(Long[] idList);
 }

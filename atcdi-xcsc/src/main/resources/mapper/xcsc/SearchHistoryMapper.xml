@@ -40,12 +40,6 @@
         where id = #{id}
     </select>
 
-    <select id="selectMinioCollectionByIds" resultType="java.lang.String">
-        <foreach item="id" collection="array" open="(" separator="," close=")">
-            #{id}
-        </foreach>
-    </select>
-
     <insert id="insertSearchHistory" parameterType="SearchHistory" useGeneratedKeys="true" keyProperty="id">
         insert into search_history
         <trim prefix="(" suffix=")" suffixOverrides=",">

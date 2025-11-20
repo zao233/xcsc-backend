@@ -90,4 +90,12 @@ public interface IFilePathMappingService {
      * @return 结果
      */
     public int deleteFilePathMappingById(Long id);
+
+    /**
+     * 根据id批量查询
+     *
+     * @param idList
+     * @return 结果
+     */
+    List<FilePathMapping> selectFilePathMappingByIds(Long[] idList);
 }

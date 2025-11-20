@@ -39,8 +39,6 @@ public interface SearchHistoryMapper {
      */
     public int insertSearchHistory(SearchHistory SearchHistory);
 
-    public int insertBatchSearchHistory(@Param("SearchHistoryList") List<SearchHistory> SearchHistoryList);
-
     /**
      * 修改搜索记录
      *

@@ -151,4 +151,10 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
     public int deleteFilePathMappingById(Long id) {
         return filePathMappingMapper.deleteFilePathMappingById(id);
     }
+
+    @Override
+    public List<FilePathMapping> selectFilePathMappingByIds(Long[] idList) {
+
+        return filePathMappingMapper.selectFilePathMappingByIds(idList);
+    }
 }

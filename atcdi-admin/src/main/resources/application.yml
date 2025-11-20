@@ -49,6 +49,7 @@ user:
 ai:
   url_annotation: http://172.16.133.70:7070/identify_url_video
   url_face: http://172.16.133.48:8008/recognize_url/
+  url_search: http://172.16.133.70:7080/milvus_search
 
 # Spring配置
 spring:

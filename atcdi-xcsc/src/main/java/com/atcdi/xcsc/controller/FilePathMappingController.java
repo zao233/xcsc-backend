@@ -96,6 +96,22 @@ public class FilePathMappingController extends BaseController {
     }
 
     /**
+     * 批量获取文件详细信息
+     */
+//    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:query')")
+    @PostMapping(value = "/ids")
+    public AjaxResult batchGetInfo(@RequestBody Long[] idList)
+    {
+        // 入参校验：避免空数组或null
+        if (idList == null || idList.length == 0) {
+            return error("ID 数组不能为空");
+        }
+        // 调用 Service 批量查询
+        List<FilePathMapping> filePathMappingList = filePathMappingService.selectFilePathMappingByIds(idList);
+        return success(filePathMappingList);
+    }
+
+    /**
      * 新增文件
      */
 //    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:add')")

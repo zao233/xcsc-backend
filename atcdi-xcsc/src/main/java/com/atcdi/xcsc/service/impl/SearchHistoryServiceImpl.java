@@ -4,6 +4,7 @@ import com.atcdi.common.utils.DateUtils;
 import com.atcdi.xcsc.domain.SearchHistory;
 import com.atcdi.xcsc.mapper.SearchHistoryMapper;
 import com.atcdi.xcsc.service.ISearchHistoryService;
+import com.atcdi.xcsc.util.AnnotationFileComponent;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -21,6 +22,8 @@ import static com.atcdi.common.utils.SecurityUtils.getUsername;
 public class SearchHistoryServiceImpl implements ISearchHistoryService {
     @Autowired
     private SearchHistoryMapper searchHistoryMapper;
+    @Autowired
+    private AnnotationFileComponent annotationFileComponent;
 
     @Override
     public List<SearchHistory> selectSearchHistoryList(SearchHistory searchHistory) {
@@ -34,6 +37,9 @@ public class SearchHistoryServiceImpl implements ISearchHistoryService {
 
     @Override
     public int insertSearchHistory(SearchHistory searchHistory) {
+        //todo 调用ai接口 写入url列表
+        String result = annotationFileComponent.requestAiSearch(searchHistory);
+        searchHistory.setSearchResult(result);
         searchHistory.setCreateTime(DateUtils.getNowDate());
         searchHistory.setCreateBy(getUsername());
         return searchHistoryMapper.insertSearchHistory(searchHistory);
