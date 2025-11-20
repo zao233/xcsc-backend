@@ -14,6 +14,7 @@ import org.springframework.web.util.DefaultUriBuilderFactory;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 import static com.atcdi.common.constant.HttpStatus.SUCCESS;
 
@@ -158,7 +159,7 @@ public class AnnotationFileComponent {
         String urlWithParamsSearch = UriComponentsBuilder.fromHttpUrl(aiPostUrlSearch)
                 .queryParam("query", searchHistory.getQuery())
                 .toUriString();
-        List<String> searchList = new ArrayList<>();
+        List<Integer> searchList = new ArrayList<>();
         Object resultSearch = null;
         String searchStr;
         HttpEntity<String> entity = new HttpEntity<>(headers);
@@ -168,8 +169,12 @@ public class AnnotationFileComponent {
             resultSearch = responseSearch.getBody().get("data");
 
         }
-        searchList = (List<String>) resultSearch;
-        searchStr = String.join(",", searchList );
+        searchList = (List<Integer>) resultSearch;
+//        searchStr = String.join(",", searchList );
+        List<String> idStrList = searchList.stream()
+                .map(String::valueOf) // Integer → String（核心步骤）
+                .collect(Collectors.toList());
+        searchStr = String.join(",", idStrList);
         return searchStr;
     }
 }
