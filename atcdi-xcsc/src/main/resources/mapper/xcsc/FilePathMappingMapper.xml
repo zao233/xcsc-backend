@@ -1,0 +1,284 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.atcdi.xcsc.mapper.FilePathMappingMapper">
+
+    <resultMap type="FilePathMapping" id="FilePathMappingResult">
+        <result property="id" column="id"/>
+        <result property="folderId" column="folder_id"/>
+        <result property="minioPath" column="minio_path"/>
+        <result property="localPath" column="local_path"/>
+        <result property="annotationStatus" column="annotation_status"/>
+        <result property="annotationContent" column="annotation_content"/>
+        <result property="eventTime" column="event_time"/>
+        <result property="locationInfo" column="location_info"/>
+        <result property="personNames" column="person_names"/>
+        <result property="buildingNames" column="building_names"/>
+        <result property="relatedThemes" column="related_themes"/>
+        <result property="properNouns" column="proper_nouns"/>
+        <result property="supplementAnnotation" column="supplement_annotation"/>
+        <result property="fileName" column="file_name"/>
+        <result property="fileSize" column="file_size"/>
+        <result property="fileType" column="file_type"/>
+        <result property="fileResolution" column="file_resolution"/>
+        <result property="createBy" column="create_by"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="createTime" column="create_time"/>
+    </resultMap>
+
+    <sql id="selectFilePathMappingVo">
+        select id,
+               folder_id,
+               minio_path,
+               local_path,
+               annotation_status,
+               annotation_content,
+               event_time,
+               location_info,
+               person_names,
+               building_names,
+               related_themes,
+               proper_nouns,
+               supplement_annotation,
+               file_name,
+               file_size,
+               file_type,
+               file_resolution,
+               create_by,
+               create_time,
+               update_by,
+               update_time
+        from file_path_mapping
+    </sql>
+
+    <select id="selectFilePathMappingList" parameterType="FilePathMapping" resultMap="FilePathMappingResult">
+        <include refid="selectFilePathMappingVo"/>
+        <where>
+            <if test="folderId != null  and folderId != ''">and folder_id = #{folderId}</if>
+            <if test="id != null  and id != ''">and id = #{id}</if>
+            <if test="minioPath != null  and minioPath != ''">and minio_path = #{minioPath}</if>
+            <if test="localPath != null  and localPath != ''">and local_path LIKE CONCAT(#{localPath}, '%')</if>
+            <if test="annotationStatus != null  and annotationStatus != ''">and annotation_status = #{annotationStatus}</if>
+            <if test="fileName != null and fileName != ''">and file_name like concat('%', #{fileName}, '%')</if>
+            <if test="createBy != null ">and create_by = #{createBy}</if>
+            <if test="updateBy != null ">and update_by = #{updateBy}</if>
+            <if test="eventTime != null">and event_time = #{eventTime}</if>
+            <if test="locationInfo != null and locationInfo != ''">and location_info like concat('%', #{locationInfo}, '%')</if>
+            <if test="personNames != null and personNames != ''">and person_names like concat('%', #{personNames}, '%')</if>
+            <if test="buildingNames != null and buildingNames != ''">and building_names like concat('%', #{buildingNames}, '%')</if>
+            <if test="annotationContent != null and annotationContent != ''">and annotation_content like concat('%', #{annotationContent}, '%')</if>
+            <if test="properNouns != null and properNouns != ''">and proper_nouns like concat('%', #{properNouns}, '%')</if>
+            <if test="relatedThemes != null and relatedThemes != ''">and related_themes like concat('%', #{relatedThemes}, '%')</if>
+            <if test="supplementAnnotation != null and supplementAnnotation != ''">and supplement_annotation like concat('%', #{supplementAnnotation}, '%')</if>
+            <if test="fileSize != null">and file_size = #{fileSize}</if>
+            <if test="fileType != null and fileType != ''">and file_type = #{fileType}</if>
+            <if test="fileTypeList != null and fileTypeList.size() > 0">
+                and file_type in
+                <foreach collection="fileTypeList" item="type" open="(" separator="," close=")">
+                    #{type}
+                </foreach>
+            </if>
+            <if test="createStartTime != null and createStartTime != '' and createEndTime != null and createEndTime != ''"> and create_time BETWEEN #{createStartTime} AND #{createEndTime}</if>
+            <if test="fileResolution != null and fileResolution != ''">and file_resolution = #{fileResolution}</if>
+            <if test="keyWords != null and keyWords != ''">and (
+                person_names LIKE CONCAT('%', #{keyWords}, '%')
+                OR location_info LIKE CONCAT('%', #{keyWords}, '%')
+                OR proper_nouns LIKE CONCAT('%', #{keyWords}, '%')
+                OR building_names LIKE CONCAT('%', #{keyWords}, '%')
+                OR related_themes LIKE CONCAT('%', #{keyWords}, '%')
+                OR annotation_content LIKE CONCAT('%', #{keyWords}, '%')
+                OR supplement_annotation LIKE CONCAT('%', #{keyWords}, '%')
+            )</if>
+        </where>
+    </select>
+
+    <select id="selectFilePathMappingById" parameterType="Long" resultMap="FilePathMappingResult">
+        <include refid="selectFilePathMappingVo"/>
+        where id = #{id}
+    </select>
+
+    <select id="selectFilePathMappingWithOutAnnotation" parameterType="FilePathMapping" resultMap="FilePathMappingResult">
+        <include refid="selectFilePathMappingVo"/>
+        <where>
+            annotation_status = 0
+            <if test="folderId != null  and folderId != ''">and folder_id = #{folderId}</if>
+            <if test="id != null  and id != ''">and id = #{id}</if>
+            <if test="eventTime != null">and event_time = #{eventTime}</if>
+            <if test="locationInfo != null and locationInfo != ''">and location_info like concat('%', #{locationInfo}, '%')</if>
+            <if test="personNames != null and personNames != ''">and person_names like concat('%', #{personNames}, '%')</if>
+        </where>
+    </select>
+    <select id="selectMinioPathMappingByIds" resultType="java.lang.String">
+        select local_path from file_path_mapping where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+    <select id="selectMinioPathMappingByFolderIds" resultType="java.lang.String">
+        select local_path from file_path_mapping where folder_id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+
+    <select id="selectFilePathMappingByIds" parameterType="Long[]" resultMap="FilePathMappingResult">
+        <include refid="selectFilePathMappingVo"/>
+        where id in
+        <foreach collection="array" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        <if test="array != null and array.length > 0">
+            order by field(id,
+            <foreach collection="array" item="id" separator=",">
+                #{id}
+            </foreach>
+            )
+        </if>
+    </select>
+
+    <insert id="insertFilePathMapping" parameterType="FilePathMapping" useGeneratedKeys="true" keyProperty="id">
+        insert into file_path_mapping
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="folderId != null and folderId != ''">folder_id,</if>
+            <if test="minioPath != null and minioPath != ''">minio_path,</if>
+            <if test="localPath != null and localPath != ''">local_path,</if>
+            <if test="annotationStatus != null">annotation_status,</if>
+            <if test="annotationContent != null and annotationContent != ''">annotation_content,</if>
+            <if test="eventTime != null">event_time,</if>
+            <if test="locationInfo != null and locationInfo != ''">location_info,</if>
+            <if test="personNames != null and personNames != ''">person_names,</if>
+            <if test="buildingNames != null and buildingNames != ''">building_names,</if>
+            <if test="relatedThemes != null and relatedThemes != ''">related_themes,</if>
+            <if test="properNouns != null and properNouns != ''">proper_nouns,</if>
+            <if test="supplementAnnotation != null and supplementAnnotation != ''">supplement_annotation,</if>
+            <if test="fileName != null and fileName != ''">file_name,</if>
+            <if test="fileSize != null">file_size,</if>
+            <if test="fileType != null and fileType != ''">file_type,</if>
+            <if test="fileResolution != null and fileResolution != ''">file_resolution,</if>
+            <if test="createBy != null and createBy != ''">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null  and updateBy != ''">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="folderId != null and folderId != ''">#{folderId},</if>
+            <if test="minioPath != null and minioPath != ''">#{minioPath},</if>
+            <if test="localPath != null and localPath != ''">#{localPath},</if>
+            <if test="annotationStatus != null">#{annotationStatus},</if>
+            <if test="annotationContent != null and annotationContent != ''">#{annotationContent},</if>
+            <if test="eventTime != null">#{eventTime},</if>
+            <if test="locationInfo != null and locationInfo != ''">#{locationInfo},</if>
+            <if test="personNames != null and personNames != ''">#{personNames},</if>
+            <if test="buildingNames != null and buildingNames != ''">#{buildingNames},</if>
+            <if test="relatedThemes != null and relatedThemes != ''">#{relatedThemes},</if>
+            <if test="properNouns != null and properNouns != ''">#{properNouns},</if>
+            <if test="supplementAnnotation != null and supplementAnnotation != ''">#{supplementAnnotation},</if>
+            <if test="fileName != null and fileName != ''">#{fileName},</if>
+            <if test="fileSize != null">#{fileSize},</if>
+            <if test="fileType != null and fileType != ''">#{fileType},</if>
+            <if test="fileResolution != null and fileResolution != ''">#{fileResolution},</if>
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null and updateBy != ''">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+        </trim>
+    </insert>
+
+    <insert id="insertBatchFilePathMapping">
+        <foreach collection="filePathMappingList" item="item" index="index" separator=";">
+            insert into file_path_mapping
+            <trim prefix="(" suffix=")" suffixOverrides=",">
+                <if test="item.folderId != null and item.folderId != ''">folder_id,</if>
+                <if test="item.minioPath != null and item.minioPath != ''">minio_path,</if>
+                <if test="item.localPath != null and item.localPath != ''">local_path,</if>
+                <if test="item.annotationStatus != null">annotation_status,</if>
+                <if test="item.annotationContent != null and item.annotationContent != ''">annotation_content,</if>
+                <if test="item.eventTime != null">event_time,</if>
+                <if test="item.locationInfo != null and item.locationInfo != ''">location_info,</if>
+                <if test="item.personNames != null and item.personNames != ''">person_names,</if>
+                <if test="item.buildingNames != null and item.buildingNames != ''">building_names,</if>
+                <if test="item.relatedThemes != null and item.relatedThemes != ''">related_themes,</if>
+                <if test="item.properNouns != null and item.properNouns != ''">proper_nouns,</if>
+                <if test="item.supplementAnnotation != null and item.supplementAnnotation != ''">supplement_annotation,</if>
+                <if test="item.fileName != null and item.fileName != ''">file_name,</if>
+                <if test="item.fileSize != null">file_size,</if>
+                <if test="item.fileType != null and item.fileType != ''">file_type,</if>
+                <if test="item.fileResolution != null and item.fileResolution != ''">file_resolution,</if>
+                <if test="item.createBy != null and item.createBy != ''">create_by,</if>
+                <if test="item.createTime != null">create_time,</if>
+                <if test="item.updateBy != null and item.updateBy != ''">update_by,</if>
+                <if test="item.updateTime != null">update_time,</if>
+            </trim>
+            <trim prefix="values (" suffix=")" suffixOverrides=",">
+                <if test="item.folderId != null and item.folderId != ''">#{item.folderId},</if>
+                <if test="item.minioPath != null and item.minioPath != ''">#{item.minioPath},</if>
+                <if test="item.localPath != null and item.localPath != ''">#{item.localPath},</if>
+                <if test="item.annotationStatus != null">#{item.annotationStatus},</if>
+                <if test="item.annotationContent != null and item.annotationContent != ''">#{item.annotationContent},</if>
+                <if test="item.eventTime != null">#{item.eventTime},</if>
+                <if test="item.locationInfo != null and item.locationInfo != ''">#{item.locationInfo},</if>
+                <if test="item.personNames != null and item.personNames != ''">#{item.personNames},</if>
+                <if test="item.buildingNames != null and item.buildingNames != ''">#{item.buildingNames},</if>
+                <if test="item.relatedThemes != null and item.relatedThemes != ''">#{item.relatedThemes},</if>
+                <if test="item.properNouns != null and item.properNouns != ''">#{item.properNouns},</if>
+                <if test="item.supplementAnnotation != null and item.supplementAnnotation != ''">#{item.supplementAnnotation},</if>
+                <if test="item.fileName != null and item.fileName != ''">#{item.fileName},</if>
+                <if test="item.fileSize != null">#{item.fileSize},</if>
+                <if test="item.fileType != null and item.fileType != ''">#{item.fileType},</if>
+                <if test="item.fileResolution != null and item.fileResolution != ''">#{item.fileResolution},</if>
+                <if test="item.createBy != null and item.createBy != ''">#{item.createBy},</if>
+                <if test="item.createTime != null">#{item.createTime},</if>
+                <if test="item.updateBy != null and item.updateBy != ''">#{item.updateBy},</if>
+                <if test="item.updateTime != null">#{item.updateTime},</if>
+            </trim>
+        </foreach>
+    </insert>
+
+    <update id="updateFilePathMapping" parameterType="FilePathMapping">
+        update file_path_mapping
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="folderId != null and folderId != ''">folder_id = #{folderId},</if>
+            <if test="minioPath != null and minioPath != ''">minio_path = #{minioPath},</if>
+            <if test="localPath != null and localPath != ''">local_path = #{localPath},</if>
+            <if test="annotationStatus != null">annotation_status = #{annotationStatus},</if>
+            <if test="annotationContent != null and annotationContent != ''">annotation_content = #{annotationContent},</if>
+            <if test="eventTime != null">event_time = #{eventTime},</if>
+            <if test="locationInfo != null and locationInfo != ''">location_info = #{locationInfo},</if>
+            <if test="personNames != null and personNames != ''">person_names = #{personNames},</if>
+            <if test="buildingNames != null and buildingNames != ''">building_names = #{buildingNames},</if>
+            <if test="relatedThemes != null and relatedThemes != ''">related_themes = #{relatedThemes},</if>
+            <if test="properNouns != null and properNouns != ''">proper_nouns = #{properNouns},</if>
+            <if test="supplementAnnotation != null and supplementAnnotation != ''">supplement_annotation = #{supplementAnnotation},</if>
+            <if test="fileName != null and fileName != ''">file_name = #{fileName},</if>
+            <if test="fileSize != null">file_size = #{fileSize},</if>
+            <if test="fileType != null and fileType != ''">file_type = #{fileType},</if>
+            <if test="fileResolution != null and fileResolution != ''">file_resolution = #{fileResolution},</if>
+            <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+            <if test="createBy != null and createBy != ''">create_by = #{createBy},</if>
+            <if test="createTime != null">create_time = #{createTime},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteFilePathMappingById" parameterType="Long">
+        delete from file_path_mapping where id = #{id}
+    </delete>
+
+    <delete id="deleteFilePathMappingByIds" parameterType="String">
+        delete from file_path_mapping where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+    <delete id="deleteFilePathMappingByFolderIds">
+        delete
+        from file_path_mapping
+        where folder_id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>

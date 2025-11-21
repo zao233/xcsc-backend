@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.atcdi.xcsc.mapper.SearchHistoryMapper">
+
+    <resultMap type="SearchHistory" id="SearchHistoryResult">
+        <result property="id" column="id"/>
+        <result property="userId" column="user_id"/>
+        <result property="query" column="query"/>
+        <result property="searchResult" column="search_result"/>
+        <result property="createTime" column="create_time"/>
+        <result property="createBy" column="create_by"/>
+    </resultMap>
+
+    <sql id="selectSearchHistoryVo">
+        select id,
+               user_id,
+               query,
+               search_result,
+               create_by,
+               create_time
+        from search_history
+    </sql>
+
+    <select id="selectSearchHistoryList" parameterType="SearchHistory" resultMap="SearchHistoryResult">
+        <include refid="selectSearchHistoryVo"/>
+        <where>
+            <if test="id != null  and id != ''">and id = #{id}</if>
+            <if test="userId != null  and userId != ''">and user_id = #{userId}</if>
+            <if test="query != null  and query != ''">and query = #{query}</if>
+            <if test="searchResult != null  and searchResult != ''">and search_result = #{searchResult}</if>
+            <if test="createBy != null ">and create_by = #{createBy}</if>
+            <if test="createTime != null and createTime != null"> and create_time BETWEEN #{createStartTime} AND #{createEndTime}</if>
+        </where>
+    </select>
+
+    <select id="selectByQuery" parameterType="String" resultType="SearchHistory">
+        SELECT *
+        FROM search_history
+        WHERE query = #{query}
+            LIMIT 1
+    </select>
+
+
+    <select id="selectSearchHistoryById" parameterType="Long" resultMap="SearchHistoryResult">
+        <include refid="selectSearchHistoryVo"/>
+        where id = #{id}
+    </select>
+
+    <insert id="insertSearchHistory" parameterType="SearchHistory" useGeneratedKeys="true" keyProperty="id">
+        insert into search_history
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null and id!= ''">id,</if>
+            <if test="userId != null and userId != ''">user_id,</if>
+            <if test="query != null and query != ''">query,</if>
+            <if test="searchResult != null and searchResult != ''">search_result,</if>
+            <if test="createBy != null and createBy != ''">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null and id != ''">#{id},</if>
+            <if test="userId != null and userId != ''">#{userId},</if>
+            <if test="query != null and query != ''">#{query},</if>
+            <if test="searchResult != null and searchResult != ''">#{searchResult},</if>
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+        </trim>
+    </insert>
+
+    <insert id="insertBatchSearchHistory">
+        <foreach collection="searchHistoryList" item="item" index="index" separator=";">
+            insert into search_history
+            <trim prefix="(" suffix=")" suffixOverrides=",">
+                <if test="item.id != null and item.id != ''">id,</if>
+                <if test="item.userId != null and item.userId != ''">user_id,</if>
+                <if test="item.query != null and item.query != ''">query,</if>
+                <if test="item.searchResult != null and item.searchResult != ''">search_result,</if>
+                <if test="item.createBy != null and item.createBy != ''">create_by,</if>
+                <if test="item.createTime != null">create_time,</if>
+            </trim>
+            <trim prefix="values (" suffix=")" suffixOverrides=",">
+                <if test="item.id != null and item.id != ''">#{item.id},</if>
+                <if test="item.userId != null and item.userId != ''">#{item.userId},</if>
+                <if test="item.query != null and item.query != ''">#{item.query},</if>
+                <if test="item.searchResult != null and item.searchResult != ''">#{item.searchResult},</if>
+                <if test="item.createBy != null and item.createBy != ''">#{item.createBy},</if>
+                <if test="item.createTime != null">#{item.createTime},</if>
+            </trim>
+        </foreach>
+    </insert>
+
+    <update id="updateSearchHistory" parameterType="SearchHistory">
+        update search_history
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="id != null and id != ''">id = #{id},</if>
+            <if test="userId != null and userId != ''">user_id = #{userId},</if>
+            <if test="query != null and query != ''">query = #{query},</if>
+            <if test="searchResult != null and searchResult != ''">search_result = #{searchResult},</if>
+            <if test="createBy != null and createBy != ''">create_by = #{createBy},</if>
+            <if test="createTime != null">create_time = #{createTime},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteSearchHistory" parameterType="Long">
+        delete from search_history where id = #{id}
+    </delete>
+
+    <delete id="clearSearchHistoryByUserId" parameterType="Long">
+        delete from search_history where user_id = #{userId}
+    </delete>
+
+    <delete id="deleteSearchHistoryByIds" parameterType="Long">
+        delete from search_history where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>

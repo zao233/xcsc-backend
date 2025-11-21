@@ -2,18 +2,20 @@ package com.atcdi.xcsc.mapper;
 
 import java.util.List;
 import com.atcdi.xcsc.domain.Material;
+import org.apache.ibatis.annotations.Mapper;
 
 /**
  * 素材Mapper接口
- * 
+ *
  * @author atcdi
  * @date 2025-09-26
  */
-public interface MaterialMapper 
+@Mapper
+public interface MaterialMapper
 {
     /**
      * 查询素材
-     * 
+     *
      * @param materialId 素材主键
      * @return 素材
      */
@@ -21,7 +23,7 @@ public interface MaterialMapper
 
     /**
      * 查询素材列表
-     * 
+     *
      * @param material 素材
      * @return 素材集合
      */
@@ -29,7 +31,7 @@ public interface MaterialMapper
 
     /**
      * 新增素材
-     * 
+     *
      * @param material 素材
      * @return 结果
      */
@@ -37,7 +39,7 @@ public interface MaterialMapper
 
     /**
      * 修改素材
-     * 
+     *
      * @param material 素材
      * @return 结果
      */
@@ -45,7 +47,7 @@ public interface MaterialMapper
 
     /**
      * 删除素材
-     * 
+     *
      * @param materialId 素材主键
      * @return 结果
      */
@@ -53,7 +55,7 @@ public interface MaterialMapper
 
     /**
      * 批量删除素材
-     * 
+     *
      * @param materialIds 需要删除的数据主键集合
      * @return 结果
      */

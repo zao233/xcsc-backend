@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.atcdi.xcsc.mapper.FileCollectionMapper">
+
+    <resultMap type="FileCollection" id="FileCollectionResult">
+        <result property="id" column="id"/>
+        <result property="userId" column="user_id"/>
+        <result property="fileId" column="file_id"/>
+        <result property="createTime" column="create_time"/>
+        <result property="createBy" column="create_by"/>
+    </resultMap>
+
+    <sql id="selectFileCollectionVo">
+        select id,
+               user_id,
+               file_id,
+               create_by,
+               create_time
+        from file_collection
+    </sql>
+
+    <select id="selectFileCollectionList" parameterType="FileCollection" resultMap="FileCollectionResult">
+        <include refid="selectFileCollectionVo"/>
+        <where>
+            <if test="id != null  and id != ''">and id = #{id}</if>
+            <if test="userId != null  and userId != ''">and user_id = #{userId}</if>
+            <if test="fileId != null  and fileId != ''">and file_id = #{fileId}</if>
+            <if test="createBy != null ">and create_by = #{createBy}</if>
+            <if test="createTime != null and createTime != null"> and create_time BETWEEN #{createStartTime} AND #{createEndTime}</if>
+        </where>
+    </select>
+
+    <select id="selectFileCollectionById" parameterType="Long" resultMap="FileCollectionResult">
+        <include refid="selectFileCollectionVo"/>
+        where id = #{id}
+    </select>
+
+    <select id="selectMinioCollectionByIds" resultType="java.lang.String">
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+
+    <insert id="insertFileCollection" parameterType="FileCollection" useGeneratedKeys="true" keyProperty="id">
+        insert into file_collection
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null and id!= ''">id,</if>
+            <if test="userId != null and userId != ''">user_id,</if>
+            <if test="fileId != null and fileId != ''">file_id,</if>
+            <if test="createBy != null and createBy != ''">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null and id != ''">#{id},</if>
+            <if test="userId != null and userId != ''">#{userId},</if>
+            <if test="fileId != null and fileId != ''">#{fileId},</if>
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+        </trim>
+    </insert>
+
+    <insert id="insertBatchFileCollection">
+        <foreach collection="fileCollectionList" item="item" index="index" separator=";">
+            insert into file_collection
+            <trim prefix="(" suffix=")" suffixOverrides=",">
+                <if test="item.id != null and item.id != ''">id,</if>
+                <if test="item.userId != null and item.userId != ''">user_id,</if>
+                <if test="item.fileId != null and item.fileId != ''">file_id,</if>
+                <if test="item.createBy != null and item.createBy != ''">create_by,</if>
+                <if test="item.createTime != null">create_time,</if>
+            </trim>
+            <trim prefix="values (" suffix=")" suffixOverrides=",">
+                <if test="item.id != null and item.id != ''">#{item.id},</if>
+                <if test="item.userId != null and item.userId != ''">#{item.userId},</if>
+                <if test="item.fileId != null and item.fileId != ''">#{item.fileId},</if>
+                <if test="item.createBy != null and item.createBy != ''">#{item.createBy},</if>
+                <if test="item.createTime != null">#{item.createTime},</if>
+
+            </trim>
+        </foreach>
+    </insert>
+
+    <update id="updateFileCollection" parameterType="FileCollection">
+        update file_collection
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="id != null and id != ''">id = #{id},</if>
+            <if test="userId != null and userId != ''">user_id = #{userId},</if>
+            <if test="fileId != null and fileId != ''">file_id = #{fileId},</if>
+            <if test="createBy != null and createBy != ''">create_by = #{createBy},</if>
+            <if test="createTime != null">create_time = #{createTime},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteFileCollection">
+        delete from file_collection where user_id = #{userId}
+                                      and file_id = #{fileId}
+    </delete>
+
+    <delete id="deleteFileCollectionByIds" parameterType="Long">
+        delete from file_collection where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>

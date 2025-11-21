@@ -11,7 +11,7 @@ spring:
 #                url: jdbc:mysql://172.16.132.235:3306/high-way?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
 #                username: high-way
 #                password: GAB5jiptyFcM8RPx
-              url: jdbc:mysql://172.16.133.147/xcsc?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
+              url: jdbc:mysql://172.16.133.147/test?useUnicode=true&allowMultiQueries=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
               username: root
               password: X2csc@0G2lp5t
             # 从库数据源
