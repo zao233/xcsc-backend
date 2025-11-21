@@ -35,6 +35,14 @@
         </where>
     </select>
 
+    <select id="selectByQuery" parameterType="String" resultType="SearchHistory">
+        SELECT *
+        FROM search_history
+        WHERE query = #{query}
+            LIMIT 1
+    </select>
+
+
     <select id="selectSearchHistoryById" parameterType="Long" resultMap="SearchHistoryResult">
         <include refid="selectSearchHistoryVo"/>
         where id = #{id}
@@ -97,6 +105,10 @@
 
     <delete id="deleteSearchHistory" parameterType="Long">
         delete from search_history where id = #{id}
+    </delete>
+
+    <delete id="clearSearchHistoryByUserId" parameterType="Long">
+        delete from search_history where user_id = #{userId}
     </delete>
 
     <delete id="deleteSearchHistoryByIds" parameterType="Long">

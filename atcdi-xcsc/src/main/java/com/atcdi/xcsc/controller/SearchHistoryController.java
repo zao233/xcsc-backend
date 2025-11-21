@@ -50,7 +50,6 @@ public class SearchHistoryController extends BaseController
     /**
      * 新增搜索记录
      */
-//    @PreAuthorize("@ss.hasPermi('xcsc:searchHistory:add')")
     @Log(title = "新增搜索记录", businessType = BusinessType.INSERT)
     @PostMapping
     public AjaxResult add(@RequestBody SearchHistory searchHistory)
@@ -78,5 +77,15 @@ public class SearchHistoryController extends BaseController
     public AjaxResult remove(@RequestParam Long id)
     {
         return toAjax(searchHistoryService.deleteSearchHistory(id));
+    }
+
+    /**
+     *  删除全部搜索记录(当前用户)
+     */
+    @Log(title = "删除当前用户全部搜索记录", businessType = BusinessType.DELETE)
+    @DeleteMapping("/del-all")
+    public AjaxResult removeAll(@RequestParam Long userId)
+    {
+        return toAjax(searchHistoryService.clearSearchHistoryByUserId(userId));
     }
 }

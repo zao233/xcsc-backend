@@ -25,6 +25,11 @@ public interface ISearchHistoryService {
      * @return 搜索记录
      */
     SearchHistory selectSearchHistoryById(Long id);
+
+
+    SearchHistory selectByQuery(String query);
+
+
     /**
      * 新增搜索记录
      *
@@ -39,6 +44,7 @@ public interface ISearchHistoryService {
      * @return 结果
      */
     int updateSearchHistory(SearchHistory searchHistory);
+
     /**
      * 批量删除搜索记录
      *
@@ -53,4 +59,12 @@ public interface ISearchHistoryService {
      * @return 结果
      */
     int deleteSearchHistory(Long id);
+
+    /**
+     * 删除全部搜索记录（当前用户）
+     *
+     * @param userId
+     * @return 结果
+     */
+    int clearSearchHistoryByUserId(Long userId);
 }

@@ -36,12 +36,27 @@ public class SearchHistoryServiceImpl implements ISearchHistoryService {
     }
 
     @Override
+    public SearchHistory selectByQuery(String query) {
+        return searchHistoryMapper.selectByQuery(query);
+    }
+
+    @Override
     public int insertSearchHistory(SearchHistory searchHistory) {
         //todo 调用ai接口 写入url列表
         String result = annotationFileComponent.requestAiSearch(searchHistory);
         searchHistory.setSearchResult(result);
         searchHistory.setCreateTime(DateUtils.getNowDate());
         searchHistory.setCreateBy(getUsername());
+
+        // -------------------------
+        // 判断是否已存在
+        // -------------------------
+        SearchHistory exist = this.selectByQuery(searchHistory.getQuery());
+        if (exist != null) {
+            // 已存在，不插入
+            return 1;
+        }
+
         return searchHistoryMapper.insertSearchHistory(searchHistory);
     }
 
@@ -53,6 +68,11 @@ public class SearchHistoryServiceImpl implements ISearchHistoryService {
     @Override
     public int deleteSearchHistory(Long id) {
         return searchHistoryMapper.deleteSearchHistory(id);
+    }
+
+    @Override
+    public int clearSearchHistoryByUserId(Long userId) {
+        return searchHistoryMapper.clearSearchHistoryByUserId(userId);
     }
 
     @Override

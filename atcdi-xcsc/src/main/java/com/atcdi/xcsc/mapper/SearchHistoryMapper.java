@@ -65,4 +65,19 @@ public interface SearchHistoryMapper {
      */
     public int deleteSearchHistoryByIds(Long[] ids);
 
+    /**
+     * 删除当前用户的搜索记录
+     *
+     * @param userId  用户id
+     * @return 结果
+     */
+    public int clearSearchHistoryByUserId(Long userId);
+
+    /**
+     * 根据当前查询字段查询搜索记录
+     *
+     * @param  query 查询字段
+     * @return 结果
+     */
+    public SearchHistory selectByQuery(String query);
 }

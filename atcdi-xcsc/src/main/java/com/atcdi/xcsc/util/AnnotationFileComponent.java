@@ -5,6 +5,8 @@ import com.atcdi.xcsc.domain.FilePathMapping;
 import com.atcdi.xcsc.domain.SearchHistory;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
@@ -20,6 +22,7 @@ import static com.atcdi.common.constant.HttpStatus.SUCCESS;
 
 @Component
 public class AnnotationFileComponent {
+    private static final Logger log = LoggerFactory.getLogger(AnnotationFileComponent.class);
     @Autowired
     private RestTemplate restTemplate;
 
@@ -146,35 +149,46 @@ public class AnnotationFileComponent {
     /**
      * Ai搜索调用
      */
-    public String requestAiSearch(SearchHistory searchHistory){
-        //f
+    public String requestAiSearch(SearchHistory searchHistory) {
+
+        // 设置 URI 编码策略
         DefaultUriBuilderFactory uriBuilderFactory = new DefaultUriBuilderFactory();
         uriBuilderFactory.setEncodingMode(DefaultUriBuilderFactory.EncodingMode.VALUES_ONLY);
         restTemplate.setUriTemplateHandler(uriBuilderFactory);
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        // 构建带查询参数的URL
-        System.out.println("后端接收的关键词：" + searchHistory.getQuery());
+        log.info("后端接收的搜索词：{}", searchHistory.getQuery());
+
+        // 构建带 query 的 URL
         String urlWithParamsSearch = UriComponentsBuilder.fromHttpUrl(aiPostUrlSearch)
                 .queryParam("query", searchHistory.getQuery())
                 .toUriString();
-        List<Integer> searchList = new ArrayList<>();
-        Object resultSearch = null;
-        String searchStr;
-        HttpEntity<String> entity = new HttpEntity<>(headers);
-        ResponseEntity<AjaxResult> responseSearch = restTemplate.postForEntity(
-                urlWithParamsSearch, entity, AjaxResult.class);
-        if (SUCCESS == responseSearch.getStatusCode().value() && responseSearch.getBody() != null) {
-            resultSearch = responseSearch.getBody().get("data");
 
+        // 通过 GET 请求调用 milvus_search
+        ResponseEntity<AjaxResult> responseSearch =
+                restTemplate.getForEntity(urlWithParamsSearch, AjaxResult.class);
+
+        Object resultSearch = null;
+
+        if (responseSearch.getStatusCode().is2xxSuccessful() && responseSearch.getBody() != null) {
+            resultSearch = responseSearch.getBody().get("data");
         }
-        searchList = (List<Integer>) resultSearch;
-//        searchStr = String.join(",", searchList );
+
+        if (resultSearch == null) {
+            log.warn("milvus_search 返回数据为空，query={}", searchHistory.getQuery());
+            return "";
+        }
+
+        List<Integer> searchList = (List<Integer>) resultSearch;
+
+        // 拼接id字符串，转成 "1,2,3" 字符串
         List<String> idStrList = searchList.stream()
-                .map(String::valueOf) // Integer → String（核心步骤）
+                .map(String::valueOf)
                 .collect(Collectors.toList());
-        searchStr = String.join(",", idStrList);
+
+        String searchStr = String.join(",", idStrList);
+        log.info("milvus_search 查询结果：{}", searchStr);
+
         return searchStr;
     }
+
 }
