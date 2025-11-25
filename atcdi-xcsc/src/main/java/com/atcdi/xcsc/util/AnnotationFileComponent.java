@@ -70,7 +70,8 @@ public class AnnotationFileComponent {
                 "docx", "pptx", "pdf"
         ));
         for (FilePathMapping mapping : filePathMappingList) {
-            if(SUPPORTED_DOCUMENT_SUFFIXES.contains(mapping.getFileType())){
+            // todo  文档类型在上一级做自己的处理逻辑 解耦
+            if(SUPPORTED_DOCUMENT_SUFFIXES.contains(mapping.getFileType().toLowerCase())){
                 continue;
             }
             HttpHeaders headers = new HttpHeaders();

@@ -49,7 +49,7 @@ public interface IFilePathMappingService {
      *
      * @return 文件集合
      */
-    public List<FilePathMapping> selectFilePathMappingAnnotation(FilePathMapping filePathMapping);
+    public List<FilePathMapping> BatchAiAnnotationByFilePathMapping(FilePathMapping filePathMapping);
 
     /**
      * 新增文件

@@ -26,6 +26,7 @@
         <result property="updateBy" column="update_by"/>
         <result property="updateTime" column="update_time"/>
         <result property="createTime" column="create_time"/>
+        <result property="milvusStatus" column="milvus_status"/>
     </resultMap>
 
     <sql id="selectFilePathMappingVo">
@@ -49,6 +50,7 @@
                create_by,
                create_time,
                update_by,
+               milvus_status,
                update_time
         from file_path_mapping
     </sql>
@@ -161,6 +163,7 @@
             <if test="createTime != null">create_time,</if>
             <if test="updateBy != null  and updateBy != ''">update_by,</if>
             <if test="updateTime != null">update_time,</if>
+            <if test="milvusStatus != null">milvus_status,</if>
         </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="folderId != null and folderId != ''">#{folderId},</if>
@@ -183,6 +186,7 @@
             <if test="createTime != null">#{createTime},</if>
             <if test="updateBy != null and updateBy != ''">#{updateBy},</if>
             <if test="updateTime != null">#{updateTime},</if>
+            <if test="milvusStatus != null">#{milvusStatus},</if>
         </trim>
     </insert>
 
@@ -210,6 +214,7 @@
                 <if test="item.createTime != null">create_time,</if>
                 <if test="item.updateBy != null and item.updateBy != ''">update_by,</if>
                 <if test="item.updateTime != null">update_time,</if>
+                <if test="item.milvusStatus != null">milvus_status,</if>
             </trim>
             <trim prefix="values (" suffix=")" suffixOverrides=",">
                 <if test="item.folderId != null and item.folderId != ''">#{item.folderId},</if>
@@ -232,6 +237,7 @@
                 <if test="item.createTime != null">#{item.createTime},</if>
                 <if test="item.updateBy != null and item.updateBy != ''">#{item.updateBy},</if>
                 <if test="item.updateTime != null">#{item.updateTime},</if>
+                <if test="item.milvusStatus != null">#{item.milvusStatus},</if>
             </trim>
         </foreach>
     </insert>

@@ -8,6 +8,8 @@ import com.atcdi.xcsc.util.AnnotationFileComponent;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -74,10 +76,17 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
         return collect;
     }
 
+    /**
+     * 批量标注素材文件并使state=1
+     * @param filePathMapping
+     * @return
+     */
     @Override
-    public List<FilePathMapping> selectFilePathMappingAnnotation(FilePathMapping filePathMapping){
+    public List<FilePathMapping> BatchAiAnnotationByFilePathMapping(FilePathMapping filePathMapping){
         List<FilePathMapping> filePathMappingList = filePathMappingMapper.selectFilePathMappingList(filePathMapping);
+        // 调用ai接口 进行标注
         Map<Long, Map<String, String>> map = annotationFileComponent.requestAiCommon(filePathMappingList);
+        // 逐条更新，每次更新都用一个新的、独立的小事务
         for (Map.Entry<Long, Map<String, String>> entry : map.entrySet()) {
             Long key = entry.getKey();    // 获取键
             Map<String, String> value = entry.getValue();  // 获取值
@@ -91,7 +100,8 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
             mapping.setAnnotationStatus("1");
             mapping.setUpdateBy("AI");
             mapping.setUpdateTime(new Date());
-            filePathMappingMapper.updateFilePathMapping(mapping);
+            // 使用新事务更新单条记录
+            this.updateOneRecordInNewTransaction(mapping);
         }
         return filePathMappingMapper.selectFilePathMappingList(filePathMapping);
     }
@@ -157,4 +167,10 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
 
         return filePathMappingMapper.selectFilePathMappingByIds(idList);
     }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void updateOneRecordInNewTransaction(FilePathMapping mapping) {
+        filePathMappingMapper.updateFilePathMapping(mapping);
+    }
+
 }
