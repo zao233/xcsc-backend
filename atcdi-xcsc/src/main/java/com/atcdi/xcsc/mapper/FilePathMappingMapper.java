@@ -25,10 +25,10 @@ public interface FilePathMappingMapper {
     /**
      * 查询文件列表
      *
-     * @param FilePathMapping 文件
+     * @param filePathMapping 文件
      * @return 文件集合
      */
-    public List<FilePathMapping> selectFilePathMappingList(FilePathMapping FilePathMapping);
+    public List<FilePathMapping> selectFilePathMappingList(FilePathMapping filePathMapping);
 
     public List<FilePathMapping> selectFilePathMappingWithOutAnnotation(FilePathMapping FilePathMapping);
 

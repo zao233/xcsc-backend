@@ -12,7 +12,6 @@ import com.atcdi.xcsc.service.ISysFileService;
 import com.atcdi.xcsc.util.FileInfoExtractor;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -69,7 +68,7 @@ public class FilePathMappingController extends BaseController {
     @GetMapping("/handle")
     @Anonymous
     public AjaxResult handleAi(FilePathMapping FilePathMapping) {
-        List<FilePathMapping> filePathMappingList = filePathMappingService.selectFilePathMappingAnnotation(FilePathMapping);
+        List<FilePathMapping> filePathMappingList = filePathMappingService.BatchAiAnnotationByFilePathMapping(FilePathMapping);
         return success(filePathMappingList);
     }
 
