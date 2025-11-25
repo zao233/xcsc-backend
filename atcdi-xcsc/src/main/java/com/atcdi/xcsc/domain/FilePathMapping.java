@@ -164,4 +164,10 @@ public class FilePathMapping extends BaseEntity {
     @Excel(name = "关键词")
     private String keyWords;
 
+    /**
+     *  是否在向量数据库中
+     */
+    @Excel(name = "是否在向量数据库中")
+    private Integer milvusStatus;
+
 }
