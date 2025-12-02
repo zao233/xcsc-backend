@@ -32,6 +32,8 @@ public class AnnotationFileComponent {
     private String aiPostUrlFace;
     @Value(value = "${ai.url_search}")
     private String aiPostUrlSearch;
+    @Value(value = "${ai.url_analysis_filename}")
+    private String aiPostUrlFilename;
     /**
      * 工具方法：获取文件后缀（包含"."，如".jpg"）
      * @param filePath 文件路径或URL
@@ -70,6 +72,11 @@ public class AnnotationFileComponent {
                 "docx", "pptx", "pdf"
         ));
         for (FilePathMapping mapping : filePathMappingList) {
+            // 设置 URI 编码策略
+            DefaultUriBuilderFactory uriBuilderFactory = new DefaultUriBuilderFactory();
+            uriBuilderFactory.setEncodingMode(DefaultUriBuilderFactory.EncodingMode.VALUES_ONLY);
+            restTemplate.setUriTemplateHandler(uriBuilderFactory);
+
             // todo  文档类型在上一级做自己的处理逻辑 解耦
             if(SUPPORTED_DOCUMENT_SUFFIXES.contains(mapping.getFileType().toLowerCase())){
                 continue;
@@ -82,19 +89,40 @@ public class AnnotationFileComponent {
                     .queryParam("file_url", mapping.getMinioPath())
                     .toUriString();
 
+            String urlWithParamsFilename = UriComponentsBuilder.fromHttpUrl(aiPostUrlFilename)
+                    .queryParam("file_name", mapping.getFileName())
+                    .toUriString();
+
             HttpEntity<String> entity = new HttpEntity<>(headers);
             Object resultAnnotation = null;
+            Object resultRelatedThemes = null;
             Object resultFace = null;
+            Object resultFilename = null;
             String annotationStr;
             String faceStr;
+            String filenameStr;
             try {
                 // 调用自动标注接口
                 ResponseEntity<AjaxResult> responseAnnotation = restTemplate.postForEntity(
                         urlWithParamsAnnotation, entity, AjaxResult.class);
                 if (SUCCESS == responseAnnotation.getStatusCode().value() && responseAnnotation.getBody() != null) {
                     resultAnnotation = responseAnnotation.getBody().get("data");
+                    resultRelatedThemes = responseAnnotation.getBody().get("relatedThemes");
                 }
-                List<String> faceList = new ArrayList<>();
+
+                // 调用文件名解析接口
+                ResponseEntity<AjaxResult> responseFilename = restTemplate.getForEntity(
+                        urlWithParamsFilename, AjaxResult.class);
+                if (SUCCESS == responseFilename.getStatusCode().value() && responseFilename.getBody() != null) {
+                    resultFilename = responseFilename.getBody().get("data");
+                }
+
+                Map<String, Object> fileMap = (Map<String, Object>) resultFilename;
+                String locationInfoStr = (String) fileMap.get("locationInfo");
+                String personNamesStr = (String) fileMap.get("personNames");
+                String eventInfoStr = (String) fileMap.get("eventInfo");
+                String relatedThemesStr = (String)resultRelatedThemes;
+                        List<String> faceList = new ArrayList<>();
                 if (SUPPORTED_IMAGE_SUFFIXES.contains(mapping.getFileType())) {
                     // 调用人脸识别接口
                     String urlWithParamsFace = UriComponentsBuilder.fromHttpUrl(aiPostUrlFace)
@@ -124,14 +152,20 @@ public class AnnotationFileComponent {
                     // 用 ObjectMapper 将 Map 序列化为 JSON 字符串
                     annotationStr = new ObjectMapper().writeValueAsString(resultAnnotation);
                     faceStr = String.join(",", faceList );
+                    filenameStr = new ObjectMapper().writeValueAsString(resultFilename);
                 } catch (JsonProcessingException e) {
                     annotationStr = "{}"; // 序列化失败时的默认值
                     faceStr = "{}";
+                    filenameStr = "{}";
                 }
                 // 合并两个结果为Map
                 Map<String, String> combinedResult = new HashMap<>();
                 combinedResult.put("annotationAiResult", annotationStr);
                 combinedResult.put("faceAiResult", faceStr);
+                combinedResult.put("locationInfo", locationInfoStr);
+                combinedResult.put("personNames", personNamesStr);
+                combinedResult.put("eventInfo", eventInfoStr);
+                combinedResult.put("relatedThemes", relatedThemesStr);
                 // 直接存入结果Map（不序列化）
                 resultMap.put(mapping.getId(), combinedResult);
 

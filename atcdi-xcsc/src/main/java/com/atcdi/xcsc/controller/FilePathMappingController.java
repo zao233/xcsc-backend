@@ -184,7 +184,7 @@ public class FilePathMappingController extends BaseController {
             mapping.setFileSize(String.valueOf(fileInfoExtractor.getFileSizeInMB(file)));
             mapping.setFileType(fileInfoExtractor.getFileType(file));
             mapping.setFileResolution(fileInfoExtractor.getImageResolution(file));
-            mapping.setEventTime(eventTimes[i]);
+            mapping.setTimeInfo(eventTimes[i]);
             mapping.setLocalPath(localPath);
             filePathMappingList.add(mapping);
         }

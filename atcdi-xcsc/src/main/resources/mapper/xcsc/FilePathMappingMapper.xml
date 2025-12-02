@@ -11,12 +11,12 @@
         <result property="localPath" column="local_path"/>
         <result property="annotationStatus" column="annotation_status"/>
         <result property="annotationContent" column="annotation_content"/>
-        <result property="eventTime" column="event_time"/>
+        <result property="timeInfo" column="time_info"/>
         <result property="locationInfo" column="location_info"/>
         <result property="personNames" column="person_names"/>
         <result property="buildingNames" column="building_names"/>
         <result property="relatedThemes" column="related_themes"/>
-        <result property="properNouns" column="proper_nouns"/>
+        <result property="eventInfo" column="event_info"/>
         <result property="supplementAnnotation" column="supplement_annotation"/>
         <result property="fileName" column="file_name"/>
         <result property="fileSize" column="file_size"/>
@@ -36,12 +36,12 @@
                local_path,
                annotation_status,
                annotation_content,
-               event_time,
+               time_info,
                location_info,
                person_names,
                building_names,
                related_themes,
-               proper_nouns,
+               event_info,
                supplement_annotation,
                file_name,
                file_size,
@@ -66,12 +66,12 @@
             <if test="fileName != null and fileName != ''">and file_name like concat('%', #{fileName}, '%')</if>
             <if test="createBy != null ">and create_by = #{createBy}</if>
             <if test="updateBy != null ">and update_by = #{updateBy}</if>
-            <if test="eventTime != null">and event_time = #{eventTime}</if>
+            <if test="timeInfo != null">and time_info = #{timeInfo}</if>
             <if test="locationInfo != null and locationInfo != ''">and location_info like concat('%', #{locationInfo}, '%')</if>
             <if test="personNames != null and personNames != ''">and person_names like concat('%', #{personNames}, '%')</if>
             <if test="buildingNames != null and buildingNames != ''">and building_names like concat('%', #{buildingNames}, '%')</if>
             <if test="annotationContent != null and annotationContent != ''">and annotation_content like concat('%', #{annotationContent}, '%')</if>
-            <if test="properNouns != null and properNouns != ''">and proper_nouns like concat('%', #{properNouns}, '%')</if>
+            <if test="eventInfo != null and eventInfo != ''">and event_info like concat('%', #{eventInfo}, '%')</if>
             <if test="relatedThemes != null and relatedThemes != ''">and related_themes like concat('%', #{relatedThemes}, '%')</if>
             <if test="supplementAnnotation != null and supplementAnnotation != ''">and supplement_annotation like concat('%', #{supplementAnnotation}, '%')</if>
             <if test="fileSize != null">and file_size = #{fileSize}</if>
@@ -87,7 +87,7 @@
             <if test="keyWords != null and keyWords != ''">and (
                 person_names LIKE CONCAT('%', #{keyWords}, '%')
                 OR location_info LIKE CONCAT('%', #{keyWords}, '%')
-                OR proper_nouns LIKE CONCAT('%', #{keyWords}, '%')
+                OR event_info LIKE CONCAT('%', #{keyWords}, '%')
                 OR building_names LIKE CONCAT('%', #{keyWords}, '%')
                 OR related_themes LIKE CONCAT('%', #{keyWords}, '%')
                 OR annotation_content LIKE CONCAT('%', #{keyWords}, '%')
@@ -107,7 +107,7 @@
             annotation_status = 0
             <if test="folderId != null  and folderId != ''">and folder_id = #{folderId}</if>
             <if test="id != null  and id != ''">and id = #{id}</if>
-            <if test="eventTime != null">and event_time = #{eventTime}</if>
+            <if test="timeInfo != null">and time_info = #{timeInfo}</if>
             <if test="locationInfo != null and locationInfo != ''">and location_info like concat('%', #{locationInfo}, '%')</if>
             <if test="personNames != null and personNames != ''">and person_names like concat('%', #{personNames}, '%')</if>
         </where>
@@ -148,12 +148,12 @@
             <if test="localPath != null and localPath != ''">local_path,</if>
             <if test="annotationStatus != null">annotation_status,</if>
             <if test="annotationContent != null and annotationContent != ''">annotation_content,</if>
-            <if test="eventTime != null">event_time,</if>
+            <if test="timeInfo != null">time_info,</if>
             <if test="locationInfo != null and locationInfo != ''">location_info,</if>
             <if test="personNames != null and personNames != ''">person_names,</if>
             <if test="buildingNames != null and buildingNames != ''">building_names,</if>
             <if test="relatedThemes != null and relatedThemes != ''">related_themes,</if>
-            <if test="properNouns != null and properNouns != ''">proper_nouns,</if>
+            <if test="eventInfo != null and eventInfo != ''">event_info,</if>
             <if test="supplementAnnotation != null and supplementAnnotation != ''">supplement_annotation,</if>
             <if test="fileName != null and fileName != ''">file_name,</if>
             <if test="fileSize != null">file_size,</if>
@@ -171,12 +171,12 @@
             <if test="localPath != null and localPath != ''">#{localPath},</if>
             <if test="annotationStatus != null">#{annotationStatus},</if>
             <if test="annotationContent != null and annotationContent != ''">#{annotationContent},</if>
-            <if test="eventTime != null">#{eventTime},</if>
+            <if test="timeInfo != null">#{timeInfo},</if>
             <if test="locationInfo != null and locationInfo != ''">#{locationInfo},</if>
             <if test="personNames != null and personNames != ''">#{personNames},</if>
             <if test="buildingNames != null and buildingNames != ''">#{buildingNames},</if>
             <if test="relatedThemes != null and relatedThemes != ''">#{relatedThemes},</if>
-            <if test="properNouns != null and properNouns != ''">#{properNouns},</if>
+            <if test="eventInfo != null and eventInfo != ''">#{eventInfo},</if>
             <if test="supplementAnnotation != null and supplementAnnotation != ''">#{supplementAnnotation},</if>
             <if test="fileName != null and fileName != ''">#{fileName},</if>
             <if test="fileSize != null">#{fileSize},</if>
@@ -199,12 +199,12 @@
                 <if test="item.localPath != null and item.localPath != ''">local_path,</if>
                 <if test="item.annotationStatus != null">annotation_status,</if>
                 <if test="item.annotationContent != null and item.annotationContent != ''">annotation_content,</if>
-                <if test="item.eventTime != null">event_time,</if>
+                <if test="item.timeInfo != null">time_info,</if>
                 <if test="item.locationInfo != null and item.locationInfo != ''">location_info,</if>
                 <if test="item.personNames != null and item.personNames != ''">person_names,</if>
                 <if test="item.buildingNames != null and item.buildingNames != ''">building_names,</if>
                 <if test="item.relatedThemes != null and item.relatedThemes != ''">related_themes,</if>
-                <if test="item.properNouns != null and item.properNouns != ''">proper_nouns,</if>
+                <if test="item.eventInfo != null and item.eventInfo != ''">event_info,</if>
                 <if test="item.supplementAnnotation != null and item.supplementAnnotation != ''">supplement_annotation,</if>
                 <if test="item.fileName != null and item.fileName != ''">file_name,</if>
                 <if test="item.fileSize != null">file_size,</if>
@@ -222,12 +222,12 @@
                 <if test="item.localPath != null and item.localPath != ''">#{item.localPath},</if>
                 <if test="item.annotationStatus != null">#{item.annotationStatus},</if>
                 <if test="item.annotationContent != null and item.annotationContent != ''">#{item.annotationContent},</if>
-                <if test="item.eventTime != null">#{item.eventTime},</if>
+                <if test="item.timeInfo != null">#{item.timeInfo},</if>
                 <if test="item.locationInfo != null and item.locationInfo != ''">#{item.locationInfo},</if>
                 <if test="item.personNames != null and item.personNames != ''">#{item.personNames},</if>
                 <if test="item.buildingNames != null and item.buildingNames != ''">#{item.buildingNames},</if>
                 <if test="item.relatedThemes != null and item.relatedThemes != ''">#{item.relatedThemes},</if>
-                <if test="item.properNouns != null and item.properNouns != ''">#{item.properNouns},</if>
+                <if test="item.eventInfo != null and item.eventInfo != ''">#{item.eventInfo},</if>
                 <if test="item.supplementAnnotation != null and item.supplementAnnotation != ''">#{item.supplementAnnotation},</if>
                 <if test="item.fileName != null and item.fileName != ''">#{item.fileName},</if>
                 <if test="item.fileSize != null">#{item.fileSize},</if>
@@ -250,12 +250,12 @@
             <if test="localPath != null and localPath != ''">local_path = #{localPath},</if>
             <if test="annotationStatus != null">annotation_status = #{annotationStatus},</if>
             <if test="annotationContent != null and annotationContent != ''">annotation_content = #{annotationContent},</if>
-            <if test="eventTime != null">event_time = #{eventTime},</if>
-            <if test="locationInfo != null and locationInfo != ''">location_info = #{locationInfo},</if>
-            <if test="personNames != null and personNames != ''">person_names = #{personNames},</if>
-            <if test="buildingNames != null and buildingNames != ''">building_names = #{buildingNames},</if>
-            <if test="relatedThemes != null and relatedThemes != ''">related_themes = #{relatedThemes},</if>
-            <if test="properNouns != null and properNouns != ''">proper_nouns = #{properNouns},</if>
+            <if test="timeInfo != null">time_info = #{timeInfo},</if>
+            <if test="locationInfo != null">location_info = #{locationInfo},</if>
+            <if test="personNames != null">person_names = #{personNames},</if>
+            <if test="buildingNames != null">building_names = #{buildingNames},</if>
+            <if test="relatedThemes != null">related_themes = #{relatedThemes},</if>
+            <if test="eventInfo != null">event_info = #{eventInfo},</if>
             <if test="supplementAnnotation != null and supplementAnnotation != ''">supplement_annotation = #{supplementAnnotation},</if>
             <if test="fileName != null and fileName != ''">file_name = #{fileName},</if>
             <if test="fileSize != null">file_size = #{fileSize},</if>

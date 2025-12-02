@@ -84,7 +84,7 @@ public class FilePathMapping extends BaseEntity {
      * 事件时间
      */
     @Excel(name = "事件时间")
-    private String eventTime;
+    private String timeInfo;
 
     /**
      * 开始时间
@@ -123,10 +123,10 @@ public class FilePathMapping extends BaseEntity {
     private String relatedThemes;
 
     /**
-     * 专有名词
+     * 事件信息
      */
-    @Excel(name = "专有名称")
-    private String properNouns;
+    @Excel(name = "事件信息")
+    private String eventInfo;
 
     /**
      * 补充标签

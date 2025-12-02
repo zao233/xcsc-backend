@@ -93,10 +93,24 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
             System.out.println(value);
             String annotation = value.get("annotationAiResult");
             String facelist = value.get("faceAiResult");
+            String locationInfo = value.get("locationInfo");
+            String personNames = value.get("personNames");
+            String eventInfo = value.get("eventInfo");
+            String relatedThemes = value.get("relatedThemes");
             FilePathMapping mapping = new FilePathMapping();
             mapping.setId(key);
             mapping.setAnnotationContent(annotation);
-            mapping.setPersonNames(facelist);
+
+            mapping.setLocationInfo(locationInfo);
+            if(personNames!="" && facelist!="") {
+                mapping.setPersonNames(personNames + "," + facelist);
+            }
+            else{
+                mapping.setPersonNames(facelist);
+            }
+            mapping.setEventInfo(eventInfo);
+            mapping.setRelatedThemes(relatedThemes);
+
             mapping.setAnnotationStatus("1");
             mapping.setUpdateBy("AI");
             mapping.setUpdateTime(new Date());
