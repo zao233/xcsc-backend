@@ -169,5 +169,11 @@ public class FilePathMapping extends BaseEntity {
      */
     @Excel(name = "是否在向量数据库中")
     private Integer milvusStatus;
+    /**
+     * 封面路径
+     */
+    @Excel(name = "封面路径")
+    private String coverPath;
+
 
 }

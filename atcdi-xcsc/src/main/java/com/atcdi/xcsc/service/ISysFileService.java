@@ -1,5 +1,6 @@
 package com.atcdi.xcsc.service;
 
+import com.atcdi.xcsc.domain.FilePathMapping;
 import com.atcdi.xcsc.domain.ObjectItem;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.multipart.MultipartFile;
@@ -24,7 +25,7 @@ public interface ISysFileService {
     String upload(MultipartFile multipartFile, String filePath);
 
 
-    String uploadFile(MultipartFile file, String filePath);
+    FilePathMapping uploadFile(MultipartFile file, String filePath);
 
     /**
      * description: 判断bucket是否存在，不存在则创建

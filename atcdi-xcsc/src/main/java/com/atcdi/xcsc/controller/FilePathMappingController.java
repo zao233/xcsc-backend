@@ -12,6 +12,7 @@ import com.atcdi.xcsc.service.ISysFileService;
 import com.atcdi.xcsc.util.FileInfoExtractor;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -40,7 +41,7 @@ public class FilePathMappingController extends BaseController {
     /**
      * 查询文件列表
      */
-//    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:list')")
+    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:list')")
     @GetMapping("/list")
     @Anonymous
     public AjaxResult list(FilePathMapping FilePathMapping) {
@@ -51,7 +52,7 @@ public class FilePathMappingController extends BaseController {
     /**
      * 首页文件列表,按照日期进行分类
      */
-//    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:list')")
+    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:indexlist')")
     @GetMapping("/index/list")
     @Anonymous
     public AjaxResult indexList(FilePathMapping FilePathMapping) {
@@ -97,7 +98,7 @@ public class FilePathMappingController extends BaseController {
     /**
      * 批量获取文件详细信息
      */
-//    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:query')")
+//    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:querys')")
     @PostMapping(value = "/ids")
     public AjaxResult batchGetInfo(@RequestBody Long[] idList)
     {
@@ -124,7 +125,7 @@ public class FilePathMappingController extends BaseController {
     /**
      * 修改文件
      */
-//    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:edit')")
+    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:edit')")
     @Log(title = "修改文件", businessType = BusinessType.UPDATE)
     @PutMapping
     @Anonymous
@@ -135,7 +136,7 @@ public class FilePathMappingController extends BaseController {
     /**
      * 删除文件
      */
-//    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:remove')")
+    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:remove')")
     @Log(title = "删除文件", businessType = BusinessType.DELETE)
     @DeleteMapping("/{ids}")
     @Anonymous
@@ -157,6 +158,7 @@ public class FilePathMappingController extends BaseController {
      //     * @return
      //     * @throws Exception
      */
+    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:add')")
     @Log(title = "上传文件", businessType = BusinessType.INSERT)
     @PostMapping("/uploads")
     @Anonymous
@@ -173,10 +175,10 @@ public class FilePathMappingController extends BaseController {
         for (int i = 0; i < files.length; i++) {
             MultipartFile file = files[i];
             String localPath = folderPath + "/" + file.getOriginalFilename();
-            String upload = sysFileService.uploadFile(file, localPath);
+            FilePathMapping filePathMapping = sysFileService.uploadFile(file, localPath);
             FilePathMapping mapping = new FilePathMapping();
             mapping.setCreateTime(new Date());
-            mapping.setMinioPath(upload);
+            mapping.setMinioPath(filePathMapping.getLocalPath());
             mapping.setFolderId(folderId);
             mapping.setAnnotationStatus("0");
             mapping.setCreateBy(getUsername());
@@ -186,6 +188,7 @@ public class FilePathMappingController extends BaseController {
             mapping.setFileResolution(fileInfoExtractor.getImageResolution(file));
             mapping.setTimeInfo(eventTimes[i]);
             mapping.setLocalPath(localPath);
+            mapping.setCoverPath(filePathMapping.getCoverPath());
             filePathMappingList.add(mapping);
         }
         return success(filePathMappingService.insertBatchFilePathMapping(filePathMappingList));

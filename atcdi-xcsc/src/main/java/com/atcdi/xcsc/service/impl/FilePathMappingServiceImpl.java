@@ -33,6 +33,9 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
     @Autowired
     private AnnotationFileComponent annotationFileComponent;
 
+    private static boolean isEmpty(String str) {
+        return str == null || str.trim().isEmpty();
+    }
     /**
      * 查询文件
      *
@@ -102,14 +105,32 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
             mapping.setAnnotationContent(annotation);
 
             mapping.setLocationInfo(locationInfo);
-            if(personNames!="" && facelist!="") {
-                mapping.setPersonNames(personNames + "," + facelist);
+            mapping.setPersonNames(facelist);
+            System.out.println("personNames"+personNames+"facelist"+facelist);
+
+            String pn = personNames == null ? "" : personNames.trim(); // 统一处理null和空格
+            String fl = facelist == null ? "" : facelist.trim();
+            String finalPersonNames;
+            if (isEmpty(pn) && isEmpty(fl)) {
+                finalPersonNames = "";
+            } else if (isEmpty(pn)) {
+                finalPersonNames = fl;
+            } else if (isEmpty(fl)) {
+                finalPersonNames = pn;
+            } else {
+                finalPersonNames = pn + "," + fl;
             }
-            else{
-                mapping.setPersonNames(facelist);
-            }
+            System.out.println("finalPersonNames："+finalPersonNames);
+            mapping.setPersonNames(finalPersonNames);
+//            if(personNames!="" && facelist!="") {
+//                mapping.setPersonNames(personNames + "," + facelist);
+//            }
+//            else{
+//                mapping.setPersonNames(facelist);
+//            }
             mapping.setEventInfo(eventInfo);
-            mapping.setRelatedThemes(relatedThemes);
+            String rt = relatedThemes == null ? "" : relatedThemes.trim();
+            mapping.setRelatedThemes(rt);
 
             mapping.setAnnotationStatus("1");
             mapping.setUpdateBy("AI");
