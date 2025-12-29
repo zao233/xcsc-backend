@@ -9,6 +9,7 @@ import com.atcdi.common.utils.poi.ExcelUtil;
 import com.atcdi.xcsc.domain.FilePathMapping;
 import com.atcdi.xcsc.service.IFilePathMappingService;
 import com.atcdi.xcsc.service.ISysFileService;
+import com.atcdi.xcsc.util.CaptureTimeUtil;
 import com.atcdi.xcsc.util.FileInfoExtractor;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,10 +18,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 /**
  * 文件逻辑
@@ -41,7 +39,7 @@ public class FilePathMappingController extends BaseController {
     /**
      * 查询文件列表
      */
-    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:list')")
+//    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:list')")
     @GetMapping("/list")
     @Anonymous
     public AjaxResult list(FilePathMapping FilePathMapping) {
@@ -52,7 +50,7 @@ public class FilePathMappingController extends BaseController {
     /**
      * 首页文件列表,按照日期进行分类
      */
-    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:indexlist')")
+//    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:indexlist')")
     @GetMapping("/index/list")
     @Anonymous
     public AjaxResult indexList(FilePathMapping FilePathMapping) {
@@ -125,7 +123,7 @@ public class FilePathMappingController extends BaseController {
     /**
      * 修改文件
      */
-    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:edit')")
+//    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:edit')")
     @Log(title = "修改文件", businessType = BusinessType.UPDATE)
     @PutMapping
     @Anonymous
@@ -136,7 +134,7 @@ public class FilePathMappingController extends BaseController {
     /**
      * 删除文件
      */
-    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:remove')")
+//    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:remove')")
     @Log(title = "删除文件", businessType = BusinessType.DELETE)
     @DeleteMapping("/{ids}")
     @Anonymous
@@ -152,13 +150,38 @@ public class FilePathMappingController extends BaseController {
     }
 
     /**
+     * 统一获取文件拍摄/创建时间（图片解析 Exif，视频解析 FFmpeg，兜底返回最后修改时间）
+     * @param file 文件
+     * @return 格式化时间（yyyy-MM-dd HH:mm:ss）
+     */
+    public static String getCaptureTime(MultipartFile file ,String lastModifiedTime) {
+        if (file == null || file.isEmpty()) {
+            return null;
+        }
+
+        String fileName = file.getOriginalFilename().toLowerCase();
+        // 图片类型
+        if (fileName.endsWith(".jpg") || fileName.endsWith(".jpeg") || fileName.endsWith(".png") || fileName.endsWith(".bmp")|| fileName.endsWith(".gif")) {
+            return CaptureTimeUtil.getImageCaptureTime(file, lastModifiedTime);
+        }
+        // 视频类型
+        else if (fileName.endsWith(".mp4") || fileName.endsWith(".mov") || fileName.endsWith(".avi") || fileName.endsWith(".mkv")|| fileName.endsWith(".m4v")|| fileName.endsWith(".flv")) {
+            return CaptureTimeUtil.getVideoShootingTime(file, lastModifiedTime);
+        }
+        // 其他文件：返回最后修改时间
+        else {
+            return lastModifiedTime; // 复用兜底逻辑
+        }
+    }
+
+    /**
      * 批量上传
      *
      //     * @param files
      //     * @return
      //     * @throws Exception
      */
-    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:add')")
+//    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:add')")
     @Log(title = "上传文件", businessType = BusinessType.INSERT)
     @PostMapping("/uploads")
     @Anonymous
@@ -186,7 +209,9 @@ public class FilePathMappingController extends BaseController {
             mapping.setFileSize(String.valueOf(fileInfoExtractor.getFileSizeInMB(file)));
             mapping.setFileType(fileInfoExtractor.getFileType(file));
             mapping.setFileResolution(fileInfoExtractor.getImageResolution(file));
-            mapping.setTimeInfo(eventTimes[i]);
+            String eventTime = getCaptureTime(file, eventTimes[i]) ;
+            mapping.setTimeInfo(eventTime);
+//            mapping.setTimeInfo(eventTimes[i]);
             mapping.setLocalPath(localPath);
             mapping.setCoverPath(filePathMapping.getCoverPath());
             filePathMappingList.add(mapping);

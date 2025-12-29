@@ -81,6 +81,13 @@
             <version>0.4.19</version>
         </dependency>
 
+        <!-- 图片 Exif 解析（推荐） -->
+        <dependency>
+            <groupId>com.drewnoakes</groupId>
+            <artifactId>metadata-extractor</artifactId>
+            <version>2.19.0</version>
+        </dependency>
+
     </dependencies>
 
     <properties>

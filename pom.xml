@@ -114,12 +114,6 @@
                 <artifactId>poi-ooxml</artifactId>
                 <version>${poi.version}</version>
             </dependency>
-            <!-- docx工具 -->
-            <dependency>
-                <groupId>com.deepoove</groupId>
-                <artifactId>poi-tl</artifactId>
-                <version>${poi-tl.version}</version>
-            </dependency>
 
             <!-- velocity代码生成使用模板 -->
             <dependency>
@@ -240,6 +234,12 @@
             <releases>
                 <enabled>true</enabled>
             </releases>
+        </repository>
+
+        <!-- 添加 Maven Central 仓库（补充） -->
+        <repository>
+            <id>central</id>
+            <url>https://repo1.maven.org/maven2/</url>
         </repository>
     </repositories>
 

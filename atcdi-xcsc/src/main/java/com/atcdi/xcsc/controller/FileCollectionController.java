@@ -3,6 +3,7 @@ package com.atcdi.xcsc.controller;
 import com.atcdi.common.annotation.Log;
 import com.atcdi.common.core.controller.BaseController;
 import com.atcdi.common.core.domain.AjaxResult;
+import com.atcdi.common.core.domain.model.LoginUser;
 import com.atcdi.common.core.page.TableDataInfo;
 import com.atcdi.common.enums.BusinessType;
 import com.atcdi.common.utils.poi.ExcelUtil;
@@ -36,6 +37,8 @@ public class FileCollectionController extends BaseController
     public AjaxResult list(FileCollection fileCollection)
     {
 //        startPage();
+        LoginUser loginUser = getLoginUser();
+        fileCollection.setUserId(loginUser.getUserId());
         List<FileCollection> list = fileCollectionService.selectFileCollectionList(fileCollection);
         return success(list);
     }
@@ -59,6 +62,8 @@ public class FileCollectionController extends BaseController
     @PostMapping
     public AjaxResult add(@RequestBody FileCollection fileCollection)
     {
+        LoginUser loginUser = getLoginUser();
+        fileCollection.setUserId(loginUser.getUserId());
         return toAjax(fileCollectionService.insertFileCollection(fileCollection));
     }
 
@@ -70,6 +75,8 @@ public class FileCollectionController extends BaseController
     @PutMapping
     public AjaxResult edit(@RequestBody FileCollection fileCollection)
     {
+        LoginUser loginUser = getLoginUser();
+        fileCollection.setUserId(loginUser.getUserId());
         return toAjax(fileCollectionService.updateFileCollection(fileCollection));
     }
 
@@ -79,8 +86,10 @@ public class FileCollectionController extends BaseController
 //    @PreAuthorize("@ss.hasPermi('xcsc:fileCollection:remove')")
     @Log(title = "取消收藏", businessType = BusinessType.DELETE)
 	@DeleteMapping("/del")
-    public AjaxResult remove(@RequestParam Long userId, @RequestParam Long fileId)
+    public AjaxResult remove(@RequestParam Long fileId)
     {
+        LoginUser loginUser = getLoginUser();
+        Long userId = loginUser.getUserId();
         return toAjax(fileCollectionService.deleteFileCollection(userId,fileId));
     }
 }
