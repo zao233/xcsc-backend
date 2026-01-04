@@ -293,8 +293,8 @@ public class MinioSysFileServiceImpl implements ISysFileService {
      * @param file
      * @return: java.lang.String
      */
-    public String upload(MultipartFile file, String filePath) {
-        String previewUrl = uploadCommon(file, filePath, minioConfig.getBucketName());
+    public String upload(MultipartFile file, String filePath, String bucketName) {
+        String previewUrl = uploadCommon(file, filePath, bucketName);
         String newPreviewUrl = StringUtils.substringBefore(previewUrl, "?").replace(minioConfig.getUrl(), minioConfig.getPublicUrl());
         return newPreviewUrl;
     }
@@ -700,7 +700,7 @@ public class MinioSysFileServiceImpl implements ISysFileService {
         }
     }
     /**
-     * HEVC转H264编码
+     * 转H264编码
      */
     private void transcodeToH264(String inputPath, String outputPath) throws Exception {
         FFmpegFrameGrabber grabber = null;

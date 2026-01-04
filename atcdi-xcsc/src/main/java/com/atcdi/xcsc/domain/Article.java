@@ -1,0 +1,153 @@
+package com.atcdi.xcsc.domain;
+
+import lombok.Data;
+import org.apache.commons.lang3.builder.ToStringBuilder;
+import org.apache.commons.lang3.builder.ToStringStyle;
+import com.atcdi.common.annotation.Excel;
+import com.atcdi.common.core.domain.BaseEntity;
+
+/**
+ * 稿件对象 article
+ *
+ * @author atcdi
+ * @date 2025-12-31
+ */
+@Data
+public class Article extends BaseEntity
+{
+    private static final long serialVersionUID = 1L;
+
+    /**  */
+    private Long id;
+
+    /** 文章标题 */
+    @Excel(name = "文章标题")
+    private String title;
+
+    /** 文章内容 */
+    @Excel(name = "文章内容")
+    private String content;
+
+    /** 审核状态 0待审核 1已审核 */
+    @Excel(name = "审核状态 0待审核 1已审核")
+    private Long approvalStatus;
+
+    /** 作者姓名 */
+    @Excel(name = "作者姓名")
+    private String authorName;
+
+    /** 栏花 */
+    @Excel(name = "栏花")
+    private String columnOrnamentUrl;
+
+    /** 审批人 */
+    @Excel(name = "审批人")
+    private String approver;
+
+    /** 审批时间 */
+    @Excel(name = "审批时间")
+    private String approvalTime;
+
+    /** 审批意见 */
+    @Excel(name = "审批意见")
+    private String approvalComments;
+
+    public void setId(Long id)
+    {
+        this.id = id;
+    }
+
+    public Long getId()
+    {
+        return id;
+    }
+    public void setTitle(String title)
+    {
+        this.title = title;
+    }
+
+    public String getTitle()
+    {
+        return title;
+    }
+    public void setContent(String content)
+    {
+        this.content = content;
+    }
+
+    public String getContent()
+    {
+        return content;
+    }
+    public void setapprovalStatus(Long approvalStatus)
+    {
+        this.approvalStatus = approvalStatus;
+    }
+
+    public Long getapprovalStatus()
+    {
+        return approvalStatus;
+    }
+    public void setAuthorName(String authorName)
+    {
+        this.authorName = authorName;
+    }
+
+    public String getAuthorName()
+    {
+        return authorName;
+    }
+    public void setColumnOrnamentUrl(String columnOrnamentUrl)
+    {
+        this.columnOrnamentUrl = columnOrnamentUrl;
+    }
+
+    public String getColumnOrnamentUrl()
+    {
+        return columnOrnamentUrl;
+    }
+    public void setApprover(String approver)
+    {
+        this.approver = approver;
+    }
+
+    public String getApprover()
+    {
+        return approver;
+    }
+    public void setApprovalTime(String approvalTime)
+    {
+        this.approvalTime = approvalTime;
+    }
+
+    public String getApprovalTime()
+    {
+        return approvalTime;
+    }
+    public void setApprovalComments(String approvalComments)
+    {
+        this.approvalComments = approvalComments;
+    }
+
+    public String getApprovalComments()
+    {
+        return approvalComments;
+    }
+
+    @Override
+    public String toString() {
+        return new ToStringBuilder(this,ToStringStyle.MULTI_LINE_STYLE)
+                .append("id", getId())
+                .append("title", getTitle())
+                .append("content", getContent())
+                .append("approvalStatus", getapprovalStatus())
+                .append("authorName", getAuthorName())
+                .append("createTime", getCreateTime())
+                .append("createBy", getCreateBy())
+                .append("columnOrnamentUrl", getColumnOrnamentUrl())
+                .append("approver", getApprover())
+                .append("approvalTime", getApprovalTime())
+                .append("approvalComments", getApprovalComments())
+                .toString();
+    }
+}

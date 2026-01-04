@@ -22,7 +22,7 @@ public interface ISysFileService {
      * @return 访问地址
      * @throws Exception
      */
-    String upload(MultipartFile multipartFile, String filePath);
+    String upload(MultipartFile multipartFile, String filePath, String bucketName);
 
 
     FilePathMapping uploadFile(MultipartFile file, String filePath);
