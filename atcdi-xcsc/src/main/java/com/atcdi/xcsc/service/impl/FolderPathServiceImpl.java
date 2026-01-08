@@ -8,12 +8,10 @@ import com.atcdi.xcsc.mapper.FilePathMappingMapper;
 import com.atcdi.xcsc.mapper.FolderPathMapper;
 import com.atcdi.xcsc.service.IFolderPathService;
 import com.atcdi.xcsc.service.ISysFileService;
-import com.atcdi.xcsc.util.MinioConfig;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -24,89 +22,101 @@ import java.util.List;
  */
 @Service
 public class FolderPathServiceImpl implements IFolderPathService {
+
     @Autowired
     private FolderPathMapper folderPathMapper;
+
     @Autowired
     private FilePathMappingMapper filePathMappingMapper;
+
     @Autowired
     private ISysFileService iSysFileService;
 
-    /**
-     * 查询文件夹
-     *
-     * @param id 文件夹主键
-     * @return 文件夹
-     */
     @Override
     public FolderPath selectFolderPathById(Long id) {
         return folderPathMapper.selectFolderPathById(id);
     }
 
-    /**
-     * 查询文件夹列表
-     *
-     * @param folderPath 文件夹
-     * @return 文件夹
-     */
     @Override
     public List<FolderPath> selectFolderPathList(FolderPath folderPath) {
         return folderPathMapper.selectFolderPathList(folderPath);
     }
 
-    /**
-     * 新增文件夹
-     *
-     * @param folderPath 文件夹
-     * @return 结果
-     */
     @Override
     public int insertFolderPath(FolderPath folderPath) {
-//        判断动态目录，如果已存在父级，就挂目录
-        String filePath = folderPath.getFilePath();
-        if (StringUtils.isBlank(filePath)) {
+        if (StringUtils.isBlank(folderPath.getFilePath())) {
             throw new RuntimeException("文件路径不能为空！");
         }
         String uuid = IdUtils.simpleUUID();
         folderPath.setBizId(uuid);
         folderPath.setCreateTime(DateUtils.getNowDate());
+
+        // 默认继承权限，如果没有指定
+        if (folderPath.getInheritPerm() == null) {
+            folderPath.setInheritPerm(1);
+        }
+
         return folderPathMapper.insertFolderPath(folderPath);
     }
 
-    /**
-     * 修改文件夹
-     *
-     * @param folderPath 文件夹
-     * @return 结果
-     */
     @Override
     public int updateFolderPath(FolderPath folderPath) {
         folderPath.setUpdateTime(DateUtils.getNowDate());
         return folderPathMapper.updateFolderPath(folderPath);
     }
 
-    /**
-     * 批量删除文件夹
-     *
-     * @param bizIds 需要删除的文件夹主键
-     * @return 结果
-     */
     @Override
     @Transactional
     public int deleteFolderPathByBizIds(String[] bizIds) {
+        // 删除 Minio 文件
         List<String> removePath = filePathMappingMapper.selectMinioPathMappingByFolderIds(bizIds);
         iSysFileService.removeObjects(removePath);
+        // 删除文件映射记录
         filePathMappingMapper.deleteFilePathMappingByFolderIds(bizIds);
+        // 删除文件夹
         return folderPathMapper.deleteFolderPathByIds(bizIds);
     }
 
-    /**
-     * 删除文件夹信息
-     *
-     * @param id 文件夹主键
-     * @return 结果
-     */
     @Override
     public int deleteFolderPathById(Long id) {
         return folderPathMapper.deleteFolderPathById(id);
+    }
+
+    // ==================== 新增字段相关查询实现 ====================
+
+    @Override
+    public List<FolderPath> selectFolderPathByCompanyId(Long companyId) {
+        FolderPath query = new FolderPath();
+        query.setCompanyId(companyId);
+        query.setFolderLevel(1); // 只查询一级文件夹
+        return folderPathMapper.selectFolderPathList(query);
+    }
+
+    @Override
+    public List<FolderPath> selectPermissionRootFolders(Integer isPermissionRoot) {
+        FolderPath query = new FolderPath();
+        query.setIsPermissionRoot(isPermissionRoot);
+        return folderPathMapper.selectFolderPathList(query);
+    }
+
+    @Override
+    public List<FolderPath> selectSharedFolders(Integer isShared) {
+        FolderPath query = new FolderPath();
+        query.setIsShared(isShared);
+        return folderPathMapper.selectFolderPathList(query);
+    }
+
+    @Override
+    public List<FolderPath> selectFolderByLevel(Integer folderLevel) {
+        FolderPath query = new FolderPath();
+        query.setFolderLevel(folderLevel);
+        return folderPathMapper.selectFolderPathList(query);
+    }
+
+    @Override
+    public List<FolderPath> selectChildFoldersByPid(String pid) {
+        FolderPath query = new FolderPath();
+        query.setPid(pid);
+        return folderPathMapper.selectFolderPathList(query);
     }
 }

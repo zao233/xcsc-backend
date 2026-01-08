@@ -54,6 +54,10 @@
             <groupId>com.atcdi</groupId>
             <artifactId>atcdi-xcsc</artifactId>
         </dependency>
+        <dependency>
+            <groupId>org.apache.tomcat.embed</groupId>
+            <artifactId>tomcat-embed-core</artifactId>
+        </dependency>
 
 
     </dependencies>

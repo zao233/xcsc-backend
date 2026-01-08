@@ -60,4 +60,46 @@ public interface FolderPathMapper {
      * @return 结果
      */
     public int deleteFolderPathByIds(String[] bizIds);
+
+    // ==================== 新增字段相关查询方法 ====================
+
+    /**
+     * 根据公司ID查询一级文件夹
+     *
+     * @param companyId 公司ID
+     * @return 文件夹列表
+     */
+    List<FolderPath> selectFolderPathByCompanyId(Long companyId);
+
+    /**
+     * 查询权限根文件夹
+     *
+     * @param isPermissionRoot 是否权限根 1=是
+     * @return 文件夹列表
+     */
+    List<FolderPath> selectPermissionRootFolders(Integer isPermissionRoot);
+
+    /**
+     * 查询共享文件夹
+     *
+     * @param isShared 是否共享 1=是
+     * @return 文件夹列表
+     */
+    List<FolderPath> selectSharedFolders(Integer isShared);
+
+    /**
+     * 根据层级查询文件夹
+     *
+     * @param folderLevel 层级 1=板块, 2=分类
+     * @return 文件夹列表
+     */
+    List<FolderPath> selectFolderByLevel(Integer folderLevel);
+
+    /**
+     * 根据父ID查询子文件夹
+     *
+     * @param pid 父文件夹bizId
+     * @return 子文件夹列表
+     */
+    List<FolderPath> selectChildFoldersByPid(String pid);
 }
