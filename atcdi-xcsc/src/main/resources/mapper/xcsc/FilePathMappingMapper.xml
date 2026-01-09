@@ -58,6 +58,11 @@
         from file_path_mapping
     </sql>
 
+    <select id="selectFilePathMappingListByFolderId" parameterType="String" resultMap="FilePathMappingResult">
+        <include refid="selectFilePathMappingVo"/>
+        where folder_id = #{folderId}
+    </select>
+
     <select id="selectFilePathMappingList" parameterType="FilePathMapping" resultMap="FilePathMappingResult">
         <include refid="selectFilePathMappingVo"/>
         <where>

@@ -2,13 +2,15 @@ package com.atcdi.xcsc.service.impl;
 
 import com.atcdi.common.core.domain.entity.SysUser;
 import com.atcdi.common.utils.DateUtils;
+import com.atcdi.common.utils.SecurityUtils;
 import com.atcdi.xcsc.FolderRoleEnum;
 import com.atcdi.xcsc.domain.FilePathMapping;
 import com.atcdi.xcsc.mapper.FilePathMappingMapper;
 import com.atcdi.xcsc.service.IFilePathMappingService;
+import com.atcdi.xcsc.service.IFolderPathService;
 import com.atcdi.xcsc.util.AnnotationFileComponent;
+import jakarta.annotation.Resource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +36,8 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
     private FilePathMappingMapper filePathMappingMapper;
     @Autowired
     private AnnotationFileComponent annotationFileComponent;
+    @Resource
+    private IFolderPathService folderPathService;
 
     private static boolean isEmpty(String str) {
         return str == null || str.trim().isEmpty();
@@ -54,8 +58,22 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
         return filePathMappingMapper.selectMinioPathMappingByIds(ids);
     }
 
+
+    /*
+    * 根据文件夹id查询文件列表
+    *  @param folderId 文件夹id
+     */
+    @Override
+    public List<FilePathMapping> selectFilePathMappingListByFolderId(String folderId) {
+        if (folderPathService.hasFolderAccess(folderId, SecurityUtils.getLoginUser().getUser())) {
+            return filePathMappingMapper.selectFilePathMappingListByFolderId(folderId);
+        } else {
+            return new ArrayList<>(); //todo 返回错误前端处理
+        }
+    }
+
     /**
-     * 查询文件列表
+     * 查询文件列表 （todo 未作权限控制）
      *
      * @param FilePathMapping 文件
      * @return 文件

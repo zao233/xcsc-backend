@@ -45,6 +45,17 @@ public class FilePathMappingController extends BaseController {
      * 查询文件列表
      */
 //    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:list')")
+    @GetMapping("/listByFolderId")
+    @Anonymous
+    public AjaxResult list(String folderId) {
+        List<FilePathMapping> list = filePathMappingService.selectFilePathMappingListByFolderId(folderId);
+        return success(list);
+    }
+
+    /**
+     * 根据文件夹id查询文件列表
+     */
+//    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:list')")
     @GetMapping("/list")
     @Anonymous
     public AjaxResult list(FilePathMapping FilePathMapping) {

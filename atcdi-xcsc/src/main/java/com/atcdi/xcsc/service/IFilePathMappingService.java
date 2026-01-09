@@ -29,6 +29,12 @@ public interface IFilePathMappingService {
      */
     public List<String> selectMinioPathMappingByIds(Long[] ids);
 
+    /*
+    * 根据文件夹id查询文件列表
+    *  @param folderId 文件夹id
+     */
+    List<FilePathMapping> selectFilePathMappingListByFolderId(String folderId);
+
     /**
      * 查询文件列表
      *
@@ -36,14 +42,6 @@ public interface IFilePathMappingService {
      * @return 文件集合
      */
     public List<FilePathMapping> selectFilePathMappingList(FilePathMapping FilePathMapping);
-
-//    /**
-//     * 首页分组查询文件列表
-//     *
-//     * @param FilePathMapping 文件
-//     * @return 文件集合
-//     */
-//    public Map<LocalDate, List<FilePathMapping>> selectFilePathMappingMap(FilePathMapping FilePathMapping);
 
     /**
      * 批量标注效果

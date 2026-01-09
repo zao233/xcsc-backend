@@ -90,4 +90,6 @@ public interface FilePathMappingMapper {
             @Param("companyId") Long companyId,
             @Param("startTime") Date startTime
     );
+
+    List<FilePathMapping> selectFilePathMappingListByFolderId(String folderId);
 }
