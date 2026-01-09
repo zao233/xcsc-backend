@@ -22,6 +22,14 @@ public interface FolderPathMapper {
     public FolderPath selectFolderPathById(Long id);
 
     /**
+     * 查询文件夹
+     *
+     * @param bizId 文件夹id
+     * @return 文件夹
+     */
+    FolderPath selectFolderPathByBizId(String bizId);
+
+    /**
      * 查询文件夹列表
      *
      * @param FolderPath 文件夹

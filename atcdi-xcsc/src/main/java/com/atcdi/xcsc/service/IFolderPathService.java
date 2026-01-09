@@ -1,5 +1,6 @@
 package com.atcdi.xcsc.service;
 
+import com.atcdi.common.core.domain.entity.SysUser;
 import com.atcdi.xcsc.domain.FolderPath;
 
 import java.util.List;
@@ -19,6 +20,14 @@ public interface IFolderPathService {
      * @return 文件夹
      */
     FolderPath selectFolderPathById(Long id);
+
+    /**
+     * 查询文件夹
+     *
+     * @param bizId 文件夹id
+     * @return 文件夹
+     */
+    FolderPath selectFolderPathByBizId(String bizId);
 
     /**
      * 查询文件夹列表
@@ -101,4 +110,9 @@ public interface IFolderPathService {
      * @return 子文件夹列表
      */
     List<FolderPath> selectChildFoldersByPid(String pid);
+
+    /*
+     * 用户对文件夹有访问权限
+     */
+    boolean hasFolderAccess(String folderId, SysUser user);
 }

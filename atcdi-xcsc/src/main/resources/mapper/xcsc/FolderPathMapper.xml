@@ -52,6 +52,12 @@
         where id = #{id}
     </select>
 
+    <!-- 根据ID查询 -->
+    <select id="selectFolderPathByBizId" parameterType="String" resultMap="FolderPathResult">
+        <include refid="selectFolderPathVo"/>
+        where biz_id = #{bizId}
+    </select>
+
     <!-- 新增文件夹 -->
     <insert id="insertFolderPath" parameterType="com.atcdi.xcsc.domain.FolderPath" useGeneratedKeys="true" keyProperty="id">
         insert into folder_path

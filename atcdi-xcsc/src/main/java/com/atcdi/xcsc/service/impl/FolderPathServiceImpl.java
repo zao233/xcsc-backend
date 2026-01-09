@@ -1,18 +1,26 @@
 package com.atcdi.xcsc.service.impl;
 
+import com.atcdi.common.core.domain.entity.SysUser;
 import com.atcdi.common.utils.DateUtils;
+import com.atcdi.common.utils.SecurityUtils;
 import com.atcdi.common.utils.StringUtils;
 import com.atcdi.common.utils.uuid.IdUtils;
+import com.atcdi.xcsc.FolderRoleEnum;
 import com.atcdi.xcsc.domain.FolderPath;
 import com.atcdi.xcsc.mapper.FilePathMappingMapper;
 import com.atcdi.xcsc.mapper.FolderPathMapper;
 import com.atcdi.xcsc.service.IFolderPathService;
 import com.atcdi.xcsc.service.ISysFileService;
+import jakarta.annotation.Resource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+
+import static com.atcdi.xcsc.FolderRoleEnum.getUserFolderRole;
 
 /**
  * 文件夹Service业务层处理
@@ -26,6 +34,9 @@ public class FolderPathServiceImpl implements IFolderPathService {
     @Autowired
     private FolderPathMapper folderPathMapper;
 
+//    @Resource
+//    private  IFolderPathService folderPathService;
+
     @Autowired
     private FilePathMappingMapper filePathMappingMapper;
 
@@ -38,8 +49,19 @@ public class FolderPathServiceImpl implements IFolderPathService {
     }
 
     @Override
+    public FolderPath selectFolderPathByBizId(String bizId) {
+        return folderPathMapper.selectFolderPathByBizId(bizId);
+    }
+
+    @Override
     public List<FolderPath> selectFolderPathList(FolderPath folderPath) {
-        return folderPathMapper.selectFolderPathList(folderPath);
+        if (hasFolderAccess(folderPath.getBizId(), SecurityUtils.getLoginUser().getUser())) {
+            return folderPathMapper.selectFolderPathList(folderPath);
+        } else {
+            // todo 返回错误前端处理
+            return new ArrayList<>();
+        }
+
     }
 
     @Override
@@ -118,5 +140,25 @@ public class FolderPathServiceImpl implements IFolderPathService {
         FolderPath query = new FolderPath();
         query.setPid(pid);
         return folderPathMapper.selectFolderPathList(query);
+    }
+
+    @Override
+    public boolean hasFolderAccess(String folderId, SysUser user){
+        //  超级管理员和工作室拥有所有文件夹权限
+        if (FolderRoleEnum.getUserFolderRole(user) ==  FolderRoleEnum.SUPER_ADMIN ||
+                FolderRoleEnum.getUserFolderRole(user) ==  FolderRoleEnum.STUDIO) {
+            return true;
+        }
+
+        if (folderId == null || user == null) {
+            return false;
+        }
+
+        FolderPath folder = selectFolderPathByBizId(folderId);
+        if (folder == null) {
+            return false;
+        }
+
+        return Objects.equals(folder.getCompanyId(), user.getDeptId());
     }
 }
