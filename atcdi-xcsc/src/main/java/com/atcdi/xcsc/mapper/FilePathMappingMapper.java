@@ -4,7 +4,10 @@ import com.atcdi.xcsc.domain.FilePathMapping;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.time.LocalDate;
+import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 文件Mapper接口
@@ -79,4 +82,12 @@ public interface FilePathMappingMapper {
     List<String> selectMinioPathMappingByIds(Long[] ids);
 
     List<FilePathMapping> selectFilePathMappingByIds(Long[] idList);
+
+    /*
+    * 首页按照时间查询文件列表
+     */
+    List<FilePathMapping> selectIndexFileList(
+            @Param("companyId") Long companyId,
+            @Param("startTime") Date startTime
+    );
 }

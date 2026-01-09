@@ -144,6 +144,22 @@
         </if>
     </select>
 
+    <!-- 查询索引文件 -->
+    <select id="selectIndexFileList" parameterType="map" resultMap="FilePathMappingResult">
+        SELECT f.*
+        FROM file_path_mapping f
+        JOIN folder_path fd ON f.folder_id = fd.biz_id
+        <where>
+            <if test="startTime != null">
+                f.create_time &gt;= #{startTime}
+            </if>
+            <if test="companyId != null">
+                AND fd.company_id = #{companyId}
+            </if>
+        </where>
+        ORDER BY f.update_time DESC
+    </select>
+
     <insert id="insertFilePathMapping" parameterType="FilePathMapping" useGeneratedKeys="true" keyProperty="id">
         insert into file_path_mapping
         <trim prefix="(" suffix=")" suffixOverrides=",">

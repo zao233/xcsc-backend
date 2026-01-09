@@ -1,6 +1,8 @@
 package com.atcdi.xcsc.service.impl;
 
+import com.atcdi.common.core.domain.entity.SysUser;
 import com.atcdi.common.utils.DateUtils;
+import com.atcdi.xcsc.FolderRoleEnum;
 import com.atcdi.xcsc.domain.FilePathMapping;
 import com.atcdi.xcsc.mapper.FilePathMappingMapper;
 import com.atcdi.xcsc.service.IFilePathMappingService;
@@ -12,13 +14,13 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.Date;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.stream.Collectors;
 
 import static com.atcdi.common.utils.SecurityUtils.getUsername;
+import static com.atcdi.xcsc.FolderRoleEnum.*;
 
 /**
  * 文件Service业务层处理
@@ -64,19 +66,46 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
         return filePathMappingList;
     }
 
-    @Override
-    public Map<LocalDate, List<FilePathMapping>> selectFilePathMappingMap(FilePathMapping FilePathMapping) {
-        List<FilePathMapping> filePathMappingList = filePathMappingMapper.selectFilePathMappingList(FilePathMapping);
-        Map<LocalDate, List<FilePathMapping>> collect = filePathMappingList.stream()
+    /*
+     * 查询最近 N 天素材文件列表(首页展示）
+     */
+    public Map<LocalDate, List<FilePathMapping>> selectIndexFileMap(
+            int days, int limitPerDay, SysUser user) {
+
+        // 1. 只查最近 N 天
+        LocalDateTime startTimeLdt = LocalDate.now().minusDays(days - 1).atStartOfDay();
+        Date startDate = Date.from(startTimeLdt.atZone(ZoneId.systemDefault()).toInstant());
+
+        // 2. 判断用户角色
+        FolderRoleEnum roleEnum = getUserFolderRole(user);
+
+        List<FilePathMapping> list;
+
+        if (roleEnum == FolderRoleEnum.SUPER_ADMIN || roleEnum == FolderRoleEnum.STUDIO) {
+            // 超管 / STUDIO：查全部文件（只限制时间）
+            list = filePathMappingMapper.selectIndexFileList(null, startDate);
+        } else {
+            // 普通用户：加公司权限限制
+            Long companyId = user.getDeptId();
+            list = filePathMappingMapper.selectIndexFileList(companyId, startDate);
+        }
+
+        // 3.  分组，限制每组数量
+        return list.stream()
+                .filter(f -> f.getCreateTime() != null) // 过滤掉 createTime 为 null 的文件 todo
                 .collect(Collectors.groupingBy(
-                        mapping -> {
-                            // 将 Date 转换为 LocalDate（精确到天），指定时区（避免默认时区问题）
-                            return mapping.getCreateTime().toInstant()
-                                    .atZone(ZoneId.systemDefault()) // 或指定具体时区，如 ZoneId.of("Asia/Shanghai")
-                                    .toLocalDate();
-                        }
+                        f -> f.getCreateTime()
+                                .toInstant()
+                                .atZone(ZoneId.systemDefault())
+                                .toLocalDate(),
+                        LinkedHashMap::new,
+                        Collectors.collectingAndThen(
+                                Collectors.toList(),
+                                dayList -> dayList.stream()
+                                        .limit(limitPerDay)
+                                        .collect(Collectors.toList())
+                        )
                 ));
-        return collect;
     }
 
     /**
@@ -207,5 +236,6 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
     public void updateOneRecordInNewTransaction(FilePathMapping mapping) {
         filePathMappingMapper.updateFilePathMapping(mapping);
     }
+
 
 }

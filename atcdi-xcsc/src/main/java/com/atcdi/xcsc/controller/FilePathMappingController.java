@@ -4,7 +4,9 @@ import com.atcdi.common.annotation.Anonymous;
 import com.atcdi.common.annotation.Log;
 import com.atcdi.common.core.controller.BaseController;
 import com.atcdi.common.core.domain.AjaxResult;
+import com.atcdi.common.core.domain.entity.SysUser;
 import com.atcdi.common.enums.BusinessType;
+import com.atcdi.common.utils.SecurityUtils;
 import com.atcdi.common.utils.poi.ExcelUtil;
 import com.atcdi.xcsc.domain.FilePathMapping;
 import com.atcdi.xcsc.service.IFilePathMappingService;
@@ -18,7 +20,10 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * 文件逻辑
@@ -53,9 +58,20 @@ public class FilePathMappingController extends BaseController {
 //    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:indexlist')")
     @GetMapping("/index/list")
     @Anonymous
-    public AjaxResult indexList(FilePathMapping FilePathMapping) {
-        Map<LocalDate, List<FilePathMapping>> map = filePathMappingService.selectFilePathMappingMap(FilePathMapping);
-        return success(map);
+    public AjaxResult indexList(
+            @RequestParam(defaultValue = "20") int days,
+            @RequestParam(defaultValue = "20") int limitPerDay) {
+
+        SysUser user = SecurityUtils.getLoginUser().getUser();
+
+        Map<LocalDate, List<FilePathMapping>> map =
+                filePathMappingService.selectIndexFileMap(
+                        days,
+                        limitPerDay,
+                        user
+                );
+
+        return AjaxResult.success(map);
     }
 
     /**

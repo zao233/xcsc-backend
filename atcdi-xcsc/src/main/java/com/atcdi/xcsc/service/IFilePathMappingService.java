@@ -1,5 +1,6 @@
 package com.atcdi.xcsc.service;
 
+import com.atcdi.common.core.domain.entity.SysUser;
 import com.atcdi.xcsc.domain.FilePathMapping;
 
 import java.time.LocalDate;
@@ -36,13 +37,13 @@ public interface IFilePathMappingService {
      */
     public List<FilePathMapping> selectFilePathMappingList(FilePathMapping FilePathMapping);
 
-    /**
-     * 首页分组查询文件列表
-     *
-     * @param FilePathMapping 文件
-     * @return 文件集合
-     */
-    public Map<LocalDate, List<FilePathMapping>> selectFilePathMappingMap(FilePathMapping FilePathMapping);
+//    /**
+//     * 首页分组查询文件列表
+//     *
+//     * @param FilePathMapping 文件
+//     * @return 文件集合
+//     */
+//    public Map<LocalDate, List<FilePathMapping>> selectFilePathMappingMap(FilePathMapping FilePathMapping);
 
     /**
      * 批量标注效果
@@ -98,4 +99,11 @@ public interface IFilePathMappingService {
      * @return 结果
      */
     List<FilePathMapping> selectFilePathMappingByIds(Long[] idList);
+
+    /**
+     * 首页分组查询文件列表
+     *
+     * @return 文件集合
+     */
+    Map<LocalDate, List<FilePathMapping>> selectIndexFileMap(int days, int limitPerDay, SysUser user);
 }

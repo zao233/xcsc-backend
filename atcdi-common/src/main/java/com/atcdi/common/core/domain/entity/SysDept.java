@@ -12,7 +12,9 @@ import org.apache.commons.lang3.builder.ToStringStyle;
 import com.atcdi.common.core.domain.BaseEntity;
 
 /**
- * 部门表 sys_dept
+ * 部门表 sys_dept ==>  公司表
+ *     一级部门：子公司 / 集团部门
+ *     二级部门：子部门 （可忽略）
  *
  * @author atcdi
  */
