@@ -25,14 +25,16 @@
     <select id="selectArticleList" parameterType="Article" resultMap="ArticleResult">
         <include refid="selectArticleVo"/>
         <where>
-            <if test="title != null  and title != ''"> and title = #{title}</if>
+            <if test="title != null  and title != ''"> and title like concat('%', #{title}, '%')</if>
             <if test="content != null  and content != ''"> and content = #{content}</if>
             <if test="approvalStatus != null "> and approval_status = #{approvalStatus}</if>
             <if test="authorName != null  and authorName != ''"> and author_name like concat('%', #{authorName}, '%')</if>
             <if test="columnOrnamentUrl != null  and columnOrnamentUrl != ''"> and column_ornament_url = #{columnOrnamentUrl}</if>
-            <if test="approver != null  and approver != ''"> and approver = #{approver}</if>
+            <if test="approver != null  and approver != ''"> and approver like concat('%', #{approver}, '%')</if>
             <if test="approvalTime != null  and approvalTime != ''"> and approval_time = #{approvalTime}</if>
             <if test="approvalComments != null  and approvalComments != ''"> and approval_comments = #{approvalComments}</if>
+            <if test="startTime != null and startTime != '' and endTime != null and endTime != ''"> and create_time BETWEEN #{startTime} AND #{endTime}</if>
+
         </where>
     </select>
 

@@ -52,6 +52,18 @@ public class Article extends BaseEntity
     @Excel(name = "审批意见")
     private String approvalComments;
 
+    /**
+     * 开始时间
+     */
+    @Excel(name = "开始时间")
+    private String startTime;
+
+    /**
+     * 结束时间
+     */
+    @Excel(name = "结束时间")
+    private String endTime;
+
     public void setId(Long id)
     {
         this.id = id;

@@ -2,14 +2,17 @@ package com.atcdi.xcsc.controller;
 
 import java.io.File;
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import com.atcdi.common.core.domain.model.LoginUser;
+import com.atcdi.xcsc.service.IFilePathMappingService;
 import com.atcdi.xcsc.service.ISysFileService;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -25,6 +28,8 @@ import com.atcdi.xcsc.service.IArticleService;
 import com.atcdi.common.utils.poi.ExcelUtil;
 import com.atcdi.common.core.page.TableDataInfo;
 import org.springframework.web.multipart.MultipartFile;
+
+import static com.atcdi.xcsc.util.Html2WordUtil.createWordForHtml;
 
 /**
  * 稿件Controller
@@ -42,10 +47,14 @@ public class ArticleController extends BaseController
     @Autowired
     private ISysFileService sysFileService;
 
+    @Autowired
+    private IFilePathMappingService filePathMappingService;
+
     private String bucketName = "article-image";
 
+
     /**
-     * 上传图片（返回格式严格匹配需求）
+     * 上传文章插图
      */
     @PostMapping(value = "/uploadImage",
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE,
@@ -110,11 +119,37 @@ public class ArticleController extends BaseController
         return ResponseEntity.ok(result);
     }
 
-    private Map<String, Object> createErrorResponse(String message) {
-        Map<String, Object> response = new HashMap<>();
-        response.put("errno", 1);
-        response.put("message", message);
-        return response;
+    /**
+     * HTML图文导出Word文档
+     */
+    @PostMapping("/exportWord")
+    public ResponseEntity<byte[]> exportHtmlToWord(@RequestBody Article article) {
+        try {
+            String htmlContent = article.getContent();
+            String filename = article.getTitle();
+            String columnOrnamentUrl = article.getColumnOrnamentUrl();
+
+            // 生成Word并获取字节数组
+            byte[] wordBytes = createWordForHtml(htmlContent, filename, columnOrnamentUrl);
+
+            // 处理文件名中文乱码
+            String encodedFilename = URLEncoder.encode(filename, "UTF-8").replaceAll("\\+", "%20");
+
+            // 构建响应头
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.wordprocessingml.document"));
+            headers.setContentDispositionFormData("attachment", encodedFilename + ".docx");
+            headers.setContentLength(wordBytes.length);
+
+            // 返回字节数组和响应头，触发下载
+            return new ResponseEntity<>(wordBytes, headers, HttpStatus.OK);
+        } catch (Exception e) {
+            e.printStackTrace();
+            // 异常时返回错误响应
+            HttpHeaders errorHeaders = new HttpHeaders();
+            errorHeaders.setContentType(MediaType.APPLICATION_JSON);
+            return new ResponseEntity<>("{\"msg\":\"导出失败\"}".getBytes(StandardCharsets.UTF_8), errorHeaders, HttpStatus.INTERNAL_SERVER_ERROR);
+        }
     }
 
     /**
@@ -158,10 +193,22 @@ public class ArticleController extends BaseController
 //    @PreAuthorize("@ss.hasPermi('system:article:add')")
     @Log(title = "稿件", businessType = BusinessType.INSERT)
     @PostMapping
-    public AjaxResult add(@RequestBody Article article)
+    public AjaxResult add(@RequestParam("file") MultipartFile file,
+                          @RequestParam("title") String title,     // 文章标题
+                          @RequestParam("authorName") String authorName, // 作者姓名
+                          @RequestParam("content") String content)   // 文章内容
     {
+
         LoginUser loginUser = getLoginUser();
-        article.setCreateBy(loginUser.getUser().getCreateBy());
+
+        Article article = new Article();
+        article.setTitle(title);
+        article.setAuthorName(authorName);
+        article.setContent(content);
+        article.setCreateBy(loginUser.getUsername());
+
+        String columnOrnamentUrl = sysFileService.upload(file, "column-ornament", "article-image");
+        article.setColumnOrnamentUrl(columnOrnamentUrl);
         return toAjax(articleService.insertArticle(article));
     }
 
@@ -171,7 +218,34 @@ public class ArticleController extends BaseController
 //    @PreAuthorize("@ss.hasPermi('system:article:edit')")
     @Log(title = "稿件", businessType = BusinessType.UPDATE)
     @PutMapping
-    public AjaxResult edit(@RequestBody Article article)
+    public AjaxResult edit(@RequestParam("id") Long id,
+                           @RequestParam(value = "file", required = false) MultipartFile file,
+                           @RequestParam("title") String title,     // 文章标题
+                           @RequestParam("authorName") String authorName, // 作者姓名
+                           @RequestParam("content") String content)   // 文章内容)
+    {
+        Article article = new Article();
+        article.setId(id);
+        article.setTitle(title);
+        article.setAuthorName(authorName);
+        article.setContent(content);
+
+//        String columnOrnamentUrl = sysFileService.upload(file, "column-ornament", "article-image");
+//        article.setColumnOrnamentUrl(columnOrnamentUrl);
+        if (file != null && !file.isEmpty()) {
+            String columnOrnamentUrl = sysFileService.upload(file, "column-ornament", "article-image");
+            article.setColumnOrnamentUrl(columnOrnamentUrl);
+        }
+        return toAjax(articleService.updateArticle(article));
+    }
+
+    /**
+     * 审批稿件
+     */
+//    @PreAuthorize("@ss.hasPermi('system:article:edit')")
+    @Log(title = "稿件", businessType = BusinessType.UPDATE)
+    @PutMapping("/approval")
+    public AjaxResult approval(@RequestBody Article article)
     {
         return toAjax(articleService.updateArticle(article));
     }
