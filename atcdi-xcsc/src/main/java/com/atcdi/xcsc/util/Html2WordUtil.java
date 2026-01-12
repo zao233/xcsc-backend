@@ -189,6 +189,12 @@ public class Html2WordUtil {
                     "margin-bottom: 20pt;" +
                     "font-weight: bold; /* 补充原注释提到的加粗样式 */" +
                     "}" +
+                    // 新增正文样式：仿宋 + 三号字体（Word中三号对应16pt）
+                    ".content {" +
+                    "font-family: '方正仿宋_GBK';" + // 仿宋字体，需确保系统/Word中存在该字体
+                    "font-size: 16pt;" + // Word里三号字体对应的磅值是16pt
+                    "line-height: 1.5; /* 可选：增加行间距，提升阅读体验 */" +
+                    "}" +
                     "</style>" +
                     "</head>" +
                     "<body>" +
@@ -198,8 +204,8 @@ public class Html2WordUtil {
                             : "") +
                     // 第二部分：标题
                     "<div class='title'>"+fileName+"</div>" +
-                    // 第三部分：正文（无任何样式，纯净展示）
-                    html +
+                    // 第三部分：正文（添加content类名，应用仿宋三号样式）
+                    "<div class='content'>"+ html +"</div>" +
                     "</body></html>";
 
             // 3. 按原逻辑使用GBK编码，避免中文乱码
