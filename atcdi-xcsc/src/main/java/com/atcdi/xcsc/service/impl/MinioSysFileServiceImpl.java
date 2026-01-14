@@ -490,7 +490,8 @@ public class MinioSysFileServiceImpl implements ISysFileService {
         String fileNamePrefix = originalFileName.substring(0, originalFileName.lastIndexOf("."));
         String suffix = type.equals("image_thumb") ? getFileSuffix(originalFileName) : "jpg";
         String uuid = UUID.randomUUID().toString().substring(0, 8);
-        return fileNamePrefix + "_" + type + "_" + uuid + "." + suffix;
+//        return fileNamePrefix + "_" + type + "_" + uuid + "." + suffix;
+        return fileNamePrefix+ "." + suffix;
     }
 
     /**

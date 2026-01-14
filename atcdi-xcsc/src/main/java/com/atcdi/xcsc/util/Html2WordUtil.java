@@ -1,8 +1,6 @@
 package com.atcdi.xcsc.util;
 
 import org.apache.commons.lang3.StringUtils;
-import org.apache.poi.poifs.filesystem.DirectoryEntry;
-import org.apache.poi.poifs.filesystem.POIFSFileSystem;
 import org.apache.poi.util.Units;
 import org.apache.poi.xwpf.usermodel.*;
 import org.jsoup.Jsoup;
@@ -15,10 +13,10 @@ import java.io.*;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import org.apache.poi.common.usermodel.PictureType;
+
 /**
  * HTML(图文) 转 Word 工具类
- * 纯POI+Jsoup实现，无任何冷门依赖，100%解决Maven下载失败问题
- * 完美适配：<p>文本<img src="网络图片地址"></p> 格式
+ * 修复：生成标准docx格式，兼容Microsoft Word和WPS
  */
 public class Html2WordUtil {
 
@@ -32,7 +30,7 @@ public class Html2WordUtil {
         if (StringUtils.isBlank(htmlContent)) {
             throw new IllegalArgumentException("HTML内容不能为空！");
         }
-        // 创建空的Word文档对象
+        // 创建空的Word文档对象（标准docx格式）
         XWPFDocument wordDoc = new XWPFDocument();
         // 解析HTML内容
         parseHtmlToDoc(wordDoc, htmlContent);
@@ -54,9 +52,15 @@ public class Html2WordUtil {
      */
     public static void convertHtmlToWordFile(String htmlContent, String savePath) throws Exception {
         byte[] wordBytes = convertHtmlToWordBytes(htmlContent);
-        FileOutputStream fos = new FileOutputStream(savePath);
-        fos.write(wordBytes);
-        fos.close();
+        // 确保父目录存在
+        File saveFile = new File(savePath);
+        File parentDir = saveFile.getParentFile();
+        if (!parentDir.exists()) {
+            parentDir.mkdirs();
+        }
+        try (FileOutputStream fos = new FileOutputStream(saveFile)) {
+            fos.write(wordBytes);
+        }
     }
 
     /**
@@ -129,7 +133,6 @@ public class Html2WordUtil {
         // 读取图片流并插入Word
         try (InputStream in = conn.getInputStream()) {
             // 图片宽度：600px（可自定义），高度自动等比例缩放，防止变形
-//            run.addPicture(in, XWPFDocument.PICTURE_TYPE_JPEG, "image", Units.toEMU(600), Units.toEMU(0));
             run.addPicture(in, PictureType.JPEG, "image", Units.toEMU(600), Units.toEMU(0));
         } finally {
             conn.disconnect();
@@ -146,8 +149,8 @@ public class Html2WordUtil {
      * @throws Exception 抛出异常，让接口层统一处理
      */
     public static byte[] createWordForHtml(String html, String fileName, String columnOrnamentUrl) throws Exception {
-        // 字节输出流，用于存储Word文档内容（替代本地文件）
-        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        // 创建标准的XWPFDocument（docx格式）
+        XWPFDocument wordDoc = new XWPFDocument();
 
         try {
             // 1. 还原HTML转义字符
@@ -156,85 +159,84 @@ public class Html2WordUtil {
                     .replace("&quot;", "\"")
                     .replace("&amp;", "&");
 
-            // 2. 拼接完整HTML结构（保留原GBK编码，避免样式/文字乱码）
-            String content = "<html xmlns:o='urn:schemas-microsoft-com:office:office' " +
-                    "xmlns:w='urn:schemas-microsoft-com:office:word' " +
-                    "xmlns='http://www.w3.org/TR/REC-html40'>" +
-                    "<head>" +
-                    "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=GBK\" />" +
-                    // 关键：添加Word视图配置，强制页面视图
-                    "<xml>" +
-                    "<w:WordDocument>" +
-                    "<w:View>Print</w:View>" + // Print对应页面视图，Web对应Web版式
-                    "<w:Compatibility>" +
-                    "<w:DoNotOptimizeForBrowser/>" +
-                    "</w:Compatibility>" +
-                    "</w:WordDocument>" +
-                    "</xml>" +
-                    "<style type='text/css'>" +
-                    //栏花样式 - 图片尺寸固定：宽3.12厘米 高1.47厘米，文字和图片垂直居中对齐
-                    ".lanhua {" +
-                    "font-family: '方正黑体_GBK';" +
-                    "font-size: 16pt;" +
-                    "margin-bottom: 18pt; /* 栏花和标题的间距，排版美观 */" +
-                    "}" +
-                    ".lanhua img {" +
-                    "vertical-align: middle; /* 栏花文字和图片居中对齐，完美匹配截图 */" +
-                    "}" +
-                    //标题样式 不变：方正小标宋_GBK + 22号字体 + 居中 + 加粗
-                    ".title {" +
-                    "font-family: '方正小标宋_GBK';" +
-                    "font-size: 22pt;" +
-                    "text-align: center;" +
-                    "margin-bottom: 20pt;" +
-                    "font-weight: bold; /* 补充原注释提到的加粗样式 */" +
-                    "}" +
-                    // 新增正文样式：仿宋 + 三号字体（Word中三号对应16pt）
-                    ".content {" +
-                    "font-family: '方正仿宋_GBK';" + // 仿宋字体，需确保系统/Word中存在该字体
-                    "font-size: 16pt;" + // Word里三号字体对应的磅值是16pt
-                    "line-height: 1.5; /* 可选：增加行间距，提升阅读体验 */" +
-                    "}" +
-                    "</style>" +
-                    "</head>" +
-                    "<body>" +
-                    // 兼容栏花URL为空的情况，避免生成无效img标签
-                    (columnOrnamentUrl != null && !columnOrnamentUrl.isEmpty()
-                            ? "<div class='lanhua'>栏花：<img src=\""+ columnOrnamentUrl +"\" width='117' height='55'></div>"
-                            : "") +
-                    // 第二部分：标题
-                    "<div class='title'>"+fileName+"</div>" +
-                    // 第三部分：正文（添加content类名，应用仿宋三号样式）
-                    "<div class='content'>"+ html +"</div>" +
-                    "</body></html>";
+            // 2. 构建完整的文档内容（栏花 + 标题 + 正文）
+            // 2.1 处理栏花
+            if (StringUtils.isNotBlank(columnOrnamentUrl)) {
+                XWPFParagraph lanhuaPara = wordDoc.createParagraph();
+                lanhuaPara.setAlignment(ParagraphAlignment.LEFT);
+                XWPFRun lanhuaRun = lanhuaPara.createRun();
+                // 设置栏花文字样式
+                lanhuaRun.setFontFamily("方正黑体_GBK");
+                lanhuaRun.setFontSize(16);
+                lanhuaRun.setText("栏花：");
+                // 插入栏花图片（尺寸：宽117px 高55px）
+                insertNetImageToRun(lanhuaRun, columnOrnamentUrl, 117, 55);
+                // 设置栏花段落间距
+                lanhuaPara.setSpacingAfter(18 * 20); // 18pt对应20*18 EMU
+            }
 
-            // 3. 按原逻辑使用GBK编码，避免中文乱码
-            byte[] contentBytes = content.getBytes("GBK");
-            ByteArrayInputStream bais = new ByteArrayInputStream(contentBytes);
+            // 2.2 处理标题
+            XWPFParagraph titlePara = wordDoc.createParagraph();
+            titlePara.setAlignment(ParagraphAlignment.CENTER);
+            XWPFRun titleRun = titlePara.createRun();
+            // 设置标题样式
+            titleRun.setFontFamily("方正小标宋_GBK");
+            titleRun.setFontSize(22);
+            titleRun.setBold(true);
+            titleRun.setText(fileName);
+            // 设置标题段落间距
+            titlePara.setSpacingAfter(20 * 20); // 20pt对应20*20 EMU
 
-            // 4. 生成Word格式核心逻辑（写入字节输出流而非本地文件）
-            POIFSFileSystem poifs = new POIFSFileSystem();
-            DirectoryEntry directory = poifs.getRoot();
-            directory.createDocument("WordDocument", bais);
+            // 2.3 处理正文
+            XWPFParagraph contentPara = wordDoc.createParagraph();
+            contentPara.setAlignment(ParagraphAlignment.LEFT);
+            XWPFRun contentRun = contentPara.createRun();
+            // 设置正文样式
+            contentRun.setFontFamily("方正仿宋_GBK");
+            contentRun.setFontSize(16); // 三号字体对应16pt
+            contentRun.setColor("000000");
+            // 解析正文HTML并插入
+            Document jsoupDoc = Jsoup.parse(html);
+            for (Node node : jsoupDoc.body().childNodes()) {
+                parseNode(contentRun, node);
+            }
 
-            // 写入字节输出流
-            poifs.writeFilesystem(bos);
-
-            // 5. 返回Word文档的字节数组
-            return bos.toByteArray();
+            // 3. 写入字节数组并返回
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            wordDoc.write(bos);
+            byte[] result = bos.toByteArray();
+            bos.close();
+            return result;
 
         } catch (Exception e) {
-            // 抛出异常，让接口层捕获并返回错误响应（不再仅打印堆栈）
             throw new Exception("生成Word文档失败：" + e.getMessage(), e);
         } finally {
-            // 确保流关闭，避免资源泄漏
-            try {
-                if (bos != null) {
-                    bos.close();
-                }
-            } catch (IOException e) {
-                e.printStackTrace();
+            // 确保文档对象关闭
+            if (wordDoc != null) {
+                wordDoc.close();
             }
+        }
+    }
+
+    /**
+     * 重载方法：插入指定尺寸的图片
+     * @param run Word运行对象
+     * @param imgUrl 图片URL
+     * @param width 宽度(px)
+     * @param height 高度(px)
+     */
+    private static void insertNetImageToRun(XWPFRun run, String imgUrl, int width, int height) throws Exception {
+        URL url = new URL(imgUrl);
+        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+        conn.setConnectTimeout(6000);
+        conn.setReadTimeout(6000);
+        conn.setRequestMethod("GET");
+        conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+
+        try (InputStream in = conn.getInputStream()) {
+            run.addPicture(in, PictureType.JPEG, "image", Units.toEMU(width), Units.toEMU(height));
+        } finally {
+            conn.disconnect();
         }
     }
 }
