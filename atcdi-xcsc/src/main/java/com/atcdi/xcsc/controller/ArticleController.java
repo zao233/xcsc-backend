@@ -153,11 +153,24 @@ public class ArticleController extends BaseController
     }
 
     /**
-     * 查询稿件列表
+     * 查询我的稿件列表
      */
 //    @PreAuthorize("@ss.hasPermi('system:article:list')")
     @GetMapping("/list")
     public TableDataInfo list(Article article)
+    {
+        startPage();
+        LoginUser loginUser = getLoginUser();
+        article.setCreateBy(loginUser.getUsername());
+        List<Article> list = articleService.selectArticleList(article);
+        return getDataTable(list);
+    }
+    /**
+     * 查询全部稿件列表
+     */
+//    @PreAuthorize("@ss.hasPermi('system:article:list')")
+    @GetMapping("/listAll")
+    public TableDataInfo listAll(Article article)
     {
         startPage();
         List<Article> list = articleService.selectArticleList(article);

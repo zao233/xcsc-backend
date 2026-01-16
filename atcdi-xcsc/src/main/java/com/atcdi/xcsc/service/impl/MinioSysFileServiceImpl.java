@@ -265,8 +265,21 @@ public class MinioSysFileServiceImpl implements ISysFileService {
             return StrUtil.EMPTY;
         }
         String fileName;
+        // 解码原始文件名
         fileName = URLDecoder.decode(file.getOriginalFilename(), StandardCharsets.UTF_8);
+        // 核心修改：在原文件名前/后拼接UUID（这里选择在文件名和后缀之间加UUID）
+        // 拆分文件名和后缀
+        int lastDotIndex = fileName.lastIndexOf(".");
+        if (lastDotIndex > 0) {
+            // 有后缀：原文件名前缀 + UUID + 后缀
+            fileName = fileName.substring(0, lastDotIndex) + "_" + UUID.randomUUID() + fileName.substring(lastDotIndex);
+        } else {
+            // 无后缀：直接拼接UUID
+            fileName = fileName + "_" + UUID.randomUUID();
+        }
+        // 拼接文件路径
         fileName = StrUtil.format("{}/{}", filePath, fileName);
+
         InputStream in = null;
         try {
             in = file.getInputStream();

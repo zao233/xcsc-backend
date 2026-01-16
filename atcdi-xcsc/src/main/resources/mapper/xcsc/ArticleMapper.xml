@@ -34,7 +34,7 @@
             <if test="approvalTime != null  and approvalTime != ''"> and approval_time = #{approvalTime}</if>
             <if test="approvalComments != null  and approvalComments != ''"> and approval_comments = #{approvalComments}</if>
             <if test="startTime != null and startTime != '' and endTime != null and endTime != ''"> and create_time BETWEEN #{startTime} AND #{endTime}</if>
-
+            <if test="createBy != null  and createBy != ''"> and create_by = #{createBy}</if>
         </where>
     </select>
 

@@ -64,6 +64,12 @@ public class Article extends BaseEntity
     @Excel(name = "结束时间")
     private String endTime;
 
+    /**
+     * 创建人
+     */
+    @Excel(name = "创建人")
+    private String createBy;
+
     public void setId(Long id)
     {
         this.id = id;
