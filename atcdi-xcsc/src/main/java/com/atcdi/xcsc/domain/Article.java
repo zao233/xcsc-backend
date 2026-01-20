@@ -70,6 +70,12 @@ public class Article extends BaseEntity
     @Excel(name = "创建人")
     private String createBy;
 
+    /**
+     * 附件地址
+     */
+    @Excel(name = "附件地址")
+    private String attachmentUrl;
+
     public void setId(Long id)
     {
         this.id = id;

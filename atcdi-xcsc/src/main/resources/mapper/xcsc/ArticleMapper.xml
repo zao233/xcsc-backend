@@ -16,10 +16,11 @@
         <result property="approver"    column="approver"    />
         <result property="approvalTime"    column="approval_time"    />
         <result property="approvalComments"    column="approval_comments"    />
+        <result property="attachmentUrl"    column="attachment_url"    />
     </resultMap>
 
     <sql id="selectArticleVo">
-        select id, title, content, approval_status, author_name, create_time, create_by, column_ornament_url, approver, approval_time, approval_comments from article
+        select id, title, content, approval_status, author_name, create_time, create_by, column_ornament_url, approver, approval_time, approval_comments, attachment_url from article
     </sql>
 
     <select id="selectArticleList" parameterType="Article" resultMap="ArticleResult">
@@ -35,6 +36,7 @@
             <if test="approvalComments != null  and approvalComments != ''"> and approval_comments = #{approvalComments}</if>
             <if test="startTime != null and startTime != '' and endTime != null and endTime != ''"> and create_time BETWEEN #{startTime} AND #{endTime}</if>
             <if test="createBy != null  and createBy != ''"> and create_by = #{createBy}</if>
+            <if test="attachmentUrl != null  and attachmentUrl != ''"> and attachment_url = #{attachmentUrl}</if>
         </where>
     </select>
 
@@ -56,6 +58,7 @@
             <if test="approver != null">approver,</if>
             <if test="approvalTime != null">approval_time,</if>
             <if test="approvalComments != null">approval_comments,</if>
+            <if test="attachmentUrl != null">attachment_url,</if>
         </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="title != null">#{title},</if>
@@ -68,6 +71,7 @@
             <if test="approver != null">#{approver},</if>
             <if test="approvalTime != null">#{approvalTime},</if>
             <if test="approvalComments != null">#{approvalComments},</if>
+            <if test="attachmentUrl != null">#{attachmentUrl},</if>
         </trim>
     </insert>
 
@@ -84,6 +88,7 @@
             <if test="approver != null">approver = #{approver},</if>
             <if test="approvalTime != null">approval_time = #{approvalTime},</if>
             <if test="approvalComments != null">approval_comments = #{approvalComments},</if>
+            <if test="attachmentUrl != null">attachment_url = #{attachmentUrl},</if>
         </trim>
         where id = #{id}
     </update>

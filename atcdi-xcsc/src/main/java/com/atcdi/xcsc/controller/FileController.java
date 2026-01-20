@@ -53,7 +53,7 @@ public class FileController extends BaseController {
      * @param filePath 文件固定路径
      * @return
      */
-    @PostMapping("/download")
+    @GetMapping("/download")
     public ResponseEntity<byte[]> download(@RequestParam String filePath) throws Exception {
         ResponseEntity<byte[]> download = sysFileService.download(filePath);
         if (StringUtils.isEmpty(filePath)) {

@@ -65,7 +65,7 @@ public class ArticleController extends BaseController
 
         System.out.println("Received file: " + file.getOriginalFilename());
         Map<String, Object> result = new HashMap<>();
-        final long MAX_FILE_SIZE = 10 * 1024 * 1024; // 10M
+//        final long MAX_FILE_SIZE = 10 * 1024 * 1024; // 10M
 
         // 1. 校验：是否上传文件
         if (file.isEmpty()) {
@@ -91,11 +91,11 @@ public class ArticleController extends BaseController
         }
 
         // 4. 校验：文件大小
-        if (file.getSize() > MAX_FILE_SIZE) {
-            result.put("errno", 1);
-            result.put("message", "图片大小超出限制，最大支持10MB");
-            return ResponseEntity.ok(result);
-        }
+//        if (file.getSize() > MAX_FILE_SIZE) {
+//            result.put("errno", 1);
+//            result.put("message", "图片大小超出限制，最大支持10MB");
+//            return ResponseEntity.ok(result);
+//        }
 
         try {
             // 执行文件上传，获取完整可访问URL
@@ -209,7 +209,8 @@ public class ArticleController extends BaseController
     public AjaxResult add(@RequestParam("file") MultipartFile file,
                           @RequestParam("title") String title,     // 文章标题
                           @RequestParam("authorName") String authorName, // 作者姓名
-                          @RequestParam("content") String content)   // 文章内容
+                          @RequestParam("content") String content,
+                          @RequestParam("attachment") MultipartFile attachment)   // 文章内容
     {
 
         LoginUser loginUser = getLoginUser();
@@ -222,6 +223,8 @@ public class ArticleController extends BaseController
 
         String columnOrnamentUrl = sysFileService.upload(file, "column-ornament", "article-image");
         article.setColumnOrnamentUrl(columnOrnamentUrl);
+        String attachmentUrl = sysFileService.upload(attachment, "attachment", "article-image");
+        article.setAttachmentUrl(attachmentUrl);
         return toAjax(articleService.insertArticle(article));
     }
 
@@ -235,7 +238,8 @@ public class ArticleController extends BaseController
                            @RequestParam(value = "file", required = false) MultipartFile file,
                            @RequestParam("title") String title,     // 文章标题
                            @RequestParam("authorName") String authorName, // 作者姓名
-                           @RequestParam("content") String content)   // 文章内容)
+                           @RequestParam("content") String content, // 文章内容)
+                           @RequestParam(value = "attachment", required = false) MultipartFile attachment)
     {
         Article article = new Article();
         article.setId(id);
@@ -248,6 +252,10 @@ public class ArticleController extends BaseController
         if (file != null && !file.isEmpty()) {
             String columnOrnamentUrl = sysFileService.upload(file, "column-ornament", "article-image");
             article.setColumnOrnamentUrl(columnOrnamentUrl);
+        }
+        if (attachment != null && !attachment.isEmpty()) {
+            String attachmentUrl = sysFileService.upload(attachment, "attachment", "article-image");
+            article.setAttachmentUrl(attachmentUrl);
         }
         return toAjax(articleService.updateArticle(article));
     }
