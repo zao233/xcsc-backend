@@ -171,7 +171,7 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
     @Override
     public int updateFilePathMapping(FilePathMapping filePathMapping) {
         filePathMapping.setUpdateTime(DateUtils.getNowDate());
-        filePathMapping.setUpdateBy(getUsername());
+//        filePathMapping.setUpdateBy(getUsername());
         return filePathMappingMapper.updateFilePathMapping(filePathMapping);
     }
 

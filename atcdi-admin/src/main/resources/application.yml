@@ -65,10 +65,10 @@ spring:
   servlet:
      multipart:
        # 单个文件大小
-       max-file-size:  2048MB
+       max-file-size:  500GB
        # 设置总上传的文件大小
-       max-request-size:  5120MB
-       file-size-threshold: 0      # 所有文件都不写入Tomcat临时文件
+       max-request-size:  500GB
+       file-size-threshold: 100MB      # 所有文件都不写入Tomcat临时文件
        location: ${user.dir}/minio_upload_temp
   # 服务模块
   devtools:
@@ -99,6 +99,20 @@ spring:
           max-active: 8
           # #连接池最大阻塞等待时间（使用负值表示没有限制）
           max-wait: -1ms
+  # RabbitMQ 配置
+  rabbitmq:
+    # 基础连接配置
+    host: 172.16.133.148         # RabbitMQ 服务器地址（生产环境改为实际IP）
+    port: 5672               # 默认端口
+    username: admin          # 默认用户名（生产环境建议修改）
+    password: X2c3Sc@grE35#          # 默认密码（生产环境建议修改）
+    virtual-host: /          # 虚拟主机（默认/，可根据实际配置修改）
+    listener:
+      simple:
+        concurrency: 1
+        max-concurrency: 1
+    queue:
+      file-process: test.file.process.queue  # 文件处理队列名
 
 # token配置
 token:
@@ -107,7 +121,7 @@ token:
     # 令牌密钥
     secret: abcdefghijklmnopqrstuvwxyz
     # 令牌有效期（默认30分钟）
-    expireTime: 120
+    expireTime: 240
 
 # MyBatis配置
 mybatis:

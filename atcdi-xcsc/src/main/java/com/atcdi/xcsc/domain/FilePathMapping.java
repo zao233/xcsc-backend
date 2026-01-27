@@ -20,7 +20,7 @@ public class FilePathMapping extends BaseEntity {
     /**
      * 主键
      */
-    private Long id;
+    private long id;
 
     /**
      * 关联

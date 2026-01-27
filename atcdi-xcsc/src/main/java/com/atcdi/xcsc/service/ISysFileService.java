@@ -1,6 +1,8 @@
 package com.atcdi.xcsc.service;
 
 import com.atcdi.xcsc.domain.FilePathMapping;
+import com.atcdi.xcsc.domain.FileProcessMessage;
+import com.atcdi.xcsc.domain.FileProcessResult;
 import com.atcdi.xcsc.domain.ObjectItem;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.multipart.MultipartFile;
@@ -26,7 +28,14 @@ public interface ISysFileService {
 
 
     FilePathMapping uploadFile(MultipartFile file, String filePath);
-
+    /**
+     * 同步操作：保存文件到本地临时目录
+     */
+    String saveToTempFile(MultipartFile file);
+    /**
+     * 异步操作：处理文件（转码、生成缩略图、上传MinIO）
+     */
+    FileProcessResult processFileAsync(FileProcessMessage message);
     /**
      * description: 判断bucket是否存在，不存在则创建
      *

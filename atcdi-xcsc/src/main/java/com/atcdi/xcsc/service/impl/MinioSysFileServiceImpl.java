@@ -2,6 +2,8 @@ package com.atcdi.xcsc.service.impl;
 
 import cn.hutool.core.util.StrUtil;
 import com.atcdi.xcsc.domain.FilePathMapping;
+import com.atcdi.xcsc.domain.FileProcessMessage;
+import com.atcdi.xcsc.domain.FileProcessResult;
 import com.atcdi.xcsc.domain.ObjectItem;
 import com.atcdi.xcsc.service.ISysFileService;
 import com.atcdi.xcsc.util.MinioConfig;
@@ -42,6 +44,7 @@ import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
 /**
@@ -57,6 +60,10 @@ public class MinioSysFileServiceImpl implements ISysFileService {
     private MinioConfig minioConfig;
     @Autowired
     private MinioClient minioClient;
+    @Autowired
+    private AsyncMediaProcessService asyncMediaProcessService;
+    // 临时文件目录
+    private String tempDir =System.getProperty("user.dir") + File.separator + "minio_upload_temp";;
 
     // 支持的视频格式（通过文件后缀判断，也可结合 ContentType）
     private static final List<String> SUPPORTED_VIDEO_SUFFIX = Arrays.asList(
@@ -339,16 +346,176 @@ public class MinioSysFileServiceImpl implements ISysFileService {
 //        }
 //        return "http://172.16.133.149:9000/" + bucketName + "/" + filePath;
 //    }
+    /**
+     * 同步操作：保存文件到本地临时目录
+     */
+    public String saveToTempFile(MultipartFile file) {
+        try {
+            // 创建临时目录
+            File tempDirectory = new File(tempDir);
+            if (!tempDirectory.exists()) {
+                Files.createDirectories(tempDirectory.toPath());
+            }
+
+            // 生成唯一临时文件名
+            String tempFileName = UUID.randomUUID() + "_" + file.getOriginalFilename();
+            String tempFilePath = tempDir + File.separator + tempFileName;
+            File tempFile = new File(tempFilePath);
+
+            // 分片写入（避免内存溢出）
+            try (InputStream in = file.getInputStream();
+                 FileOutputStream out = new FileOutputStream(tempFile)) {
+                byte[] buffer = new byte[4 * 1024 * 1024]; // 4MB缓冲区
+                int len;
+                while ((len = in.read(buffer)) != -1) {
+                    out.write(buffer, 0, len);
+                }
+            }
+
+            log.info("文件已保存到临时目录：{}", tempFilePath);
+            return tempFilePath;
+        } catch (Exception e) {
+            log.error("保存临时文件失败", e);
+            throw new RuntimeException("保存临时文件失败：" + e.getMessage());
+        }
+    }
+
+    /**
+     * 异步操作：处理文件（转码、生成缩略图、上传MinIO）
+     */
+    public FileProcessResult processFileAsync(FileProcessMessage message) {
+        File tempInputFile = null;
+        File tempOutputFile = null;
+        File thumbTempFile = null;
+        InputStream uploadInputStream = null;
+        FileProcessResult result = new FileProcessResult();
+        String bucketName = minioConfig.getBucketName();
+
+        try {
+            // 1. 获取临时文件
+            tempInputFile = new File(message.getTempFilePath());
+            if (!tempInputFile.exists()) {
+                throw new FileNotFoundException("临时文件不存在：" + message.getTempFilePath());
+            }
+
+            // 2. 判断文件类型
+            boolean isVideo = isVideoFile(message.getOriginalFilename(), message.getContentType());
+            boolean isImage = isImageFile(message.getOriginalFilename(), message.getContentType());
+            boolean needTranscode = false;
+            String coverAccessUrl = null;
+            String targetFilePath = message.getFolderPath() + "/" + message.getOriginalFilename();
+
+            // 3. 视频处理
+            if (isVideo) {
+                // 检测编码是否需要转码
+                needTranscode = isNonH264Codec(tempInputFile.getAbsolutePath());
+
+                // 生成视频封面
+                String coverFileName = generateThumbFileName(message.getOriginalFilename(), "video_cover");
+                thumbTempFile = createCustomTempFile("video_cover_", "jpg");
+                generateVideoCover(tempInputFile.getAbsolutePath(), thumbTempFile);
+                coverAccessUrl = uploadThumbToMinIO(thumbTempFile, coverFileName);
+                log.info("视频封面已上传：{}", coverAccessUrl);
+
+                // 转码处理
+                if (needTranscode) {
+                    tempOutputFile = createCustomTempFile("video_h264_output_", "mp4");
+                    transcodeToH264(tempInputFile.getAbsolutePath(), tempOutputFile.getAbsolutePath());
+                    uploadInputStream = new FileInputStream(tempOutputFile);
+                    targetFilePath = adjustOutputFilePath(targetFilePath, "mp4");
+                } else {
+                    uploadInputStream = new FileInputStream(tempInputFile);
+                }
+
+                // 4. 图片处理
+            } else if (isImage) {
+                // 生成缩略图
+                String thumbFileName = generateThumbFileName(message.getOriginalFilename(), "image_thumb");
+                thumbTempFile = createCustomTempFile("image_thumb_", getFileSuffix(message.getOriginalFilename()));
+                generateImageThumbnail(new FileInputStream(tempInputFile), thumbTempFile);
+                coverAccessUrl = uploadThumbToMinIO(thumbTempFile, thumbFileName);
+                log.info("图片缩略图已上传：{}", coverAccessUrl);
+
+                // 原文件流
+                uploadInputStream = new FileInputStream(tempInputFile);
+
+                // 5. 其他文件
+            } else {
+                uploadInputStream = new FileInputStream(tempInputFile);
+            }
+
+            // 6. 上传主文件到MinIO
+            String contentType = getContentType(message, needTranscode);
+            long streamLength = needTranscode ? tempOutputFile.length() : tempInputFile.length();
+
+            // 构建上传参数（优化分块上传，避免直接内存溢出）
+            PutObjectArgs.Builder putBuilder = PutObjectArgs.builder()
+                    .bucket(bucketName)
+                    .object(targetFilePath)
+                    .contentType(contentType);
+
+            if (streamLength > MINIO_MIN_PART_SIZE) {
+                putBuilder.stream(uploadInputStream, streamLength, MINIO_MIN_PART_SIZE);
+            } else {
+                putBuilder.stream(uploadInputStream, streamLength, -1);
+            }
+
+            minioClient.putObject(putBuilder.build());
+
+            // 7. 构建结果
+            String fileAccessUrl = "http://172.16.133.149:9000" + "/" + bucketName + "/" + targetFilePath;
+            result.setFileAccessUrl(fileAccessUrl);
+            result.setCoverAccessUrl(coverAccessUrl);
+            result.setSuccess(true);
+            result.setMessage("文件处理成功");
+
+            log.info("文件异步处理完成：{}", fileAccessUrl);
+
+            // 删除临时文件
+            deleteTempFile(tempInputFile);
+            deleteTempFile(tempOutputFile);
+            deleteTempFile(thumbTempFile);
+
+            // 删除原始临时文件（上传的源文件）
+            if (message.getTempFilePath() != null) {
+                deleteTempFile(new File(message.getTempFilePath()));
+            }
+            return result;
+
+        } catch (Exception e) {
+            log.error("文件异步处理失败", e);
+            result.setSuccess(false);
+            result.setMessage("处理失败：" + e.getMessage());
+            return result;
+
+        } finally {
+            // 关闭流（关键：释放直接内存）
+            if (uploadInputStream != null) {
+                try {
+                    uploadInputStream.close();
+                } catch (IOException e) {
+                    log.warn("关闭输入流失败", e);
+                }
+            }
+
+//            // 删除临时文件
+//            deleteTempFile(tempInputFile);
+//            deleteTempFile(tempOutputFile);
+//            deleteTempFile(thumbTempFile);
+//
+//            // 删除原始临时文件（上传的源文件）
+//            if (message.getTempFilePath() != null) {
+//                deleteTempFile(new File(message.getTempFilePath()));
+//            }
+        }
+    }
+
 
     @Override
     public FilePathMapping uploadFile(MultipartFile file, String filePath) {
         System.out.println("filePath"+filePath);
         String bucketName = minioConfig.getBucketName();
-        InputStream uploadInputStream = null;
-        File tempInputFile = null;
-        File tempOutputFile = null;
-        File thumbTempFile = null; // 图片/视频缩略图/封面临时文件
-        String coverAccessUrl = null;
+        String thumbUrl = null;
         try {
             // 前置检查：文件为空
             if (file.isEmpty()) {
@@ -367,124 +534,129 @@ public class MinioSysFileServiceImpl implements ISysFileService {
             // 1. 判断文件类型
             boolean isVideo = isVideoFile(file.getOriginalFilename(), file.getContentType());
             boolean isImage = isImageFile(file.getOriginalFilename(), file.getContentType());
-            boolean needTranscode = false;
 
-            // ========== 视频文件处理：生成封面 ==========
+            // ========== 视频文件处理：异步生成封面和转码 ==========
             if (isVideo) {
-                // 2. 写入自定义临时文件（脱离Tomcat临时文件）
-                tempInputFile = createCustomTempFile("video_input_", getFileSuffix(file.getOriginalFilename()));
-                // 分片读取文件流写入临时文件（避免大文件内存溢出）
+                // 创建临时文件保存上传的视频
+                File tempInputFile = createCustomTempFile("video_input_", getFileSuffix(file.getOriginalFilename()));
+
+                // 写入临时文件
                 try (InputStream fileIn = file.getInputStream();
                      FileOutputStream tempOut = new FileOutputStream(tempInputFile)) {
-                    byte[] buffer = new byte[1024 * 1024]; // 1MB缓冲区
+                    byte[] buffer = new byte[1024 * 1024];
                     int len;
                     while ((len = fileIn.read(buffer)) != -1) {
                         tempOut.write(buffer, 0, len);
                     }
                 }
 
-                // 3. 检测是否为H264编码（
-                needTranscode = isNonH264Codec(tempInputFile.getAbsolutePath());
-                // 4. 生成视频封面（作为缩略图）并上传至cover桶
-                String coverFileName = generateThumbFileName(file.getOriginalFilename(), "video_cover");
-                thumbTempFile = createCustomTempFile("video_cover_", "jpg");
-                generateVideoCover(tempInputFile.getAbsolutePath(), thumbTempFile);
-                coverAccessUrl = uploadThumbToMinIO(thumbTempFile, coverFileName);
-                System.out.println("视频封面已上传至cover桶：" + coverFileName);
+                // 检测是否需要转码
+                boolean needTranscode = isNonH264Codec(tempInputFile.getAbsolutePath());
 
-                // ========== 图片文件处理：生成缩略图 ==========
-            } else if (isImage) {
-                // 2. 生成图片缩略图并上传至cover桶
-                String thumbFileName = generateThumbFileName(file.getOriginalFilename(), "image_thumb");
-                thumbTempFile = createCustomTempFile("image_thumb_", getFileSuffix(file.getOriginalFilename()));
-                // 生成图片缩略图
-                generateImageThumbnail(file.getInputStream(), thumbTempFile);
-                // 上传缩略图至cover桶
-                coverAccessUrl = uploadThumbToMinIO(thumbTempFile, thumbFileName);
-                System.out.println("图片缩略图已上传至cover桶：" + thumbFileName);
+                // 生成唯一文件名用于存储
+                String fileName = generateUniqueFileName(file.getOriginalFilename());
+                fileName = StrUtil.format("{}/{}", filePath, fileName);
 
-                // 3. 原图片文件直接读取流准备上传
-                uploadInputStream = new BufferedInputStream(file.getInputStream());
-
-                // ========== 其他文件处理：无缩略图 ==========
-            } else {
-                // 非视频/图片文件，直接读取流准备上传
-                uploadInputStream = new BufferedInputStream(file.getInputStream());
+                FilePathMapping filePathMapping = new FilePathMapping();
+                asyncMediaProcessService.processVideoWithThumbnailAsync(
+                        tempInputFile, fileName, bucketName, file.getOriginalFilename(), needTranscode);
+                String accessUrl = "http://172.16.133.149:9000/" + bucketName + "/" + filePath;
+                // 封装返回结果
+                filePathMapping.setLocalPath(accessUrl);
+//                filePathMapping.setCoverPath(thumbUrl);
+                return filePathMapping;
             }
 
-            // ========== HEVC视频转码处理 ==========
-            if (needTranscode) {
-                // 4. HEVC转H264（输出到自定义临时文件）
-                tempOutputFile = createCustomTempFile("video_h264_output_", "mp4");
-                transcodeToH264(tempInputFile.getAbsolutePath(), tempOutputFile.getAbsolutePath());
-                uploadInputStream = new FileInputStream(tempOutputFile);
-                // 调整输出路径后缀为mp4
-                filePath = adjustOutputFilePath(filePath, "mp4");
+            // ========== 图片文件处理：异步生成缩略图 ==========
+            else if (isImage) {
+                // 生成唯一文件名用于存储
+                String fileName = generateUniqueFileName(file.getOriginalFilename());
+                fileName = StrUtil.format("{}/{}", filePath, fileName);
+                String accessUrl = "http://172.16.133.149:9000/" + bucketName + "/" + filePath;
+                asyncMediaProcessService.processImageThumbnailAsync(file, file.getOriginalFilename(), coverBucketName);
+                // 直接上传原图
+                try (InputStream in = file.getInputStream()) {
+                    minioClient.putObject(PutObjectArgs.builder()
+                            .bucket(bucketName)
+                            .object(fileName)
+                            .stream(in, in.available(), -1)
+                            .contentType(file.getContentType())
+                            .build()
+                    );
+                }
+//                thumbUrl = future.join();
+                // 封装返回结果
+                FilePathMapping filePathMapping = new FilePathMapping();
+                filePathMapping.setLocalPath(accessUrl);
+//                filePathMapping.setCoverPath(thumbUrl);
+                return filePathMapping;
             }
 
-            // ========== 主文件上传到MinIO ==========
-            if (uploadInputStream == null && (isVideo && !needTranscode)) {
-                // 非转码视频文件，补充读取流
-                uploadInputStream = new FileInputStream(tempInputFile);
+            // ========== 其他文件处理：直接上传 ==========
+            else {
+                // 非视频/图片文件，直接上传
+                String fileName = generateUniqueFileName(file.getOriginalFilename());
+                fileName = StrUtil.format("{}/{}", filePath, fileName);
+
+                try (InputStream in = file.getInputStream()) {
+                    minioClient.putObject(PutObjectArgs.builder()
+                            .bucket(bucketName)
+                            .object(fileName)
+                            .stream(in, in.available(), -1)
+                            .contentType(file.getContentType())
+                            .build()
+                    );
+                }
+                String accessUrl = "http://172.16.133.149:9000/" + bucketName + "/" + filePath;
+                // 封装返回结果
+                FilePathMapping filePathMapping = new FilePathMapping();
+                filePathMapping.setLocalPath(accessUrl);
+                return filePathMapping;
+
+
             }
-            String contentType = getContentType(file, needTranscode);
-            long streamLength = getStreamLength(file, tempOutputFile, tempInputFile, isVideo, needTranscode);
-
-
-            // 构建MinIO上传参数（关键：分块大小≥5MiB，小文件则设为-1使用单块上传）
-            PutObjectArgs.Builder putBuilder = PutObjectArgs.builder()
-                    .bucket(bucketName)
-                    .object(filePath)
-                    .contentType(contentType);
-
-            if (streamLength > MINIO_MIN_PART_SIZE) {
-                // 大文件：分块上传，分块大小设为5MiB（满足MinIO最小要求）
-                putBuilder.stream(uploadInputStream, streamLength, MINIO_MIN_PART_SIZE);
-            } else {
-                // 小文件：单块上传，分块大小设为-1（MinIO自动处理）
-                putBuilder.stream(uploadInputStream, streamLength, -1);
-            }
-
-            minioClient.putObject(putBuilder.build());
-
-            // 生成访问地址
-            String accessUrl = "http://172.16.133.149:9000/" + bucketName + "/" + filePath;
-            System.out.println("文件上传成功，访问地址：" + accessUrl);
-
-            // 封装返回结果
-            FilePathMapping filePathMapping = new FilePathMapping();
-            filePathMapping.setLocalPath(accessUrl);
-            filePathMapping.setCoverPath(coverAccessUrl); // 图片：缩略图地址；视频：封面地址；其他：null
-            return filePathMapping;
+//            // 生成访问地址
+//            String accessUrl = "http://172.16.133.149:9000/" + bucketName + "/" + filePath;
+//
+//            // 封装返回结果
+//            FilePathMapping filePathMapping = new FilePathMapping();
+//            filePathMapping.setLocalPath(accessUrl);
+//            filePathMapping.setCoverPath(thumbUrl);
+//            return filePathMapping;
 
         } catch (Exception e) {
             System.err.println("文件处理失败：" + e.getMessage());
             e.printStackTrace();
             throw new RuntimeException("文件处理失败：" + e.getMessage(), e);
-        } finally {
-            // 关闭流
-            if (uploadInputStream != null) {
-                try {
-                    uploadInputStream.close();
-                } catch (IOException e) {
-                    e.printStackTrace();
-                }
-            }
-            // 删除自定义临时文件（即使删除失败，JVM退出时也会清理）
-            deleteTempFile(tempInputFile);
-            deleteTempFile(tempOutputFile);
-            deleteTempFile(thumbTempFile);
+        }
+    }
+
+
+    // 辅助方法：生成唯一文件名
+    private String generateUniqueFileName(String originalFileName) {
+        String fileName = URLDecoder.decode(originalFileName, StandardCharsets.UTF_8);
+        int lastDotIndex = fileName.lastIndexOf(".");
+        if (lastDotIndex > 0) {
+            // 有后缀：原文件名前缀 + 时间戳 + UUID + 后缀
+            String prefix = fileName.substring(0, lastDotIndex);
+            String suffix = fileName.substring(lastDotIndex);
+            return prefix + "_" + System.currentTimeMillis() + "_" +
+                    UUID.randomUUID().toString().substring(0, 8) + suffix;
+        } else {
+            // 无后缀：直接拼接时间戳和UUID
+            return fileName + "_" + System.currentTimeMillis() + "_" +
+                    UUID.randomUUID().toString().substring(0, 8);
         }
     }
 
     /**
      * 判断是否为图片文件
      */
-    private boolean isImageFile(String fileName, String contentType) {
+    public static boolean isImageFile(String fileName, String contentType) {
         // 优先通过ContentType判断
-        if (contentType != null && contentType.startsWith("image/")) {
-            return true;
-        }
+//        if (contentType != null && contentType.startsWith("image/")) {
+//            return true;
+//        }
         // 兜底：通过文件后缀判断
         if (fileName != null) {
             String suffix = getFileSuffix(fileName).toLowerCase();
@@ -499,7 +671,7 @@ public class MinioSysFileServiceImpl implements ISysFileService {
      * @param type 类型（image_thumb/video_cover）
      * @return 拼接后的文件名
      */
-    private String generateThumbFileName(String originalFileName, String type) {
+    public String generateThumbFileName(String originalFileName, String type) {
         String fileNamePrefix = originalFileName.substring(0, originalFileName.lastIndexOf("."));
         String suffix = type.equals("image_thumb") ? getFileSuffix(originalFileName) : "jpg";
         String uuid = UUID.randomUUID().toString().substring(0, 8);
@@ -510,7 +682,7 @@ public class MinioSysFileServiceImpl implements ISysFileService {
     /**
      * 生成图片缩略图（基于Thumbnails工具）
      */
-    private void generateImageThumbnail(InputStream imageInputStream, File targetFile) throws IOException {
+    public void generateImageThumbnail(InputStream imageInputStream, File targetFile) throws IOException {
         Thumbnails.of(imageInputStream)
                 .size(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT) // 等比例缩放
                 .keepAspectRatio(true) // 保持宽高比（避免拉伸）
@@ -522,7 +694,7 @@ public class MinioSysFileServiceImpl implements ISysFileService {
     /**
      * 生成视频封面（截取第一帧）
      */
-    private void generateVideoCover(String videoPath, File coverFile) throws Exception {
+    public void generateVideoCover(String videoPath, File coverFile) throws Exception {
         FFmpegFrameGrabber grabber = null;
         Java2DFrameConverter converter = new Java2DFrameConverter();
         try {
@@ -550,7 +722,7 @@ public class MinioSysFileServiceImpl implements ISysFileService {
     /**
      * 上传缩略图/封面至MinIO的cover桶
      */
-    private String uploadThumbToMinIO(File thumbFile, String thumbFileName) throws Exception {
+    public String uploadThumbToMinIO(File thumbFile, String thumbFileName) throws Exception {
         try (FileInputStream thumbInputStream = new FileInputStream(thumbFile)) {
             long thumbFileSize = thumbFile.length();
             PutObjectArgs.Builder thumbPutBuilder = PutObjectArgs.builder()
@@ -576,7 +748,7 @@ public class MinioSysFileServiceImpl implements ISysFileService {
     /**
      * 获取缩略图/封面的Content-Type
      */
-    private String getThumbContentType(String fileName) {
+    public String getThumbContentType(String fileName) {
         String suffix = getFileSuffix(fileName).toLowerCase();
         if (suffix.equals("jpg") || suffix.equals("jpeg")) {
             return "image/jpeg";
@@ -594,17 +766,17 @@ public class MinioSysFileServiceImpl implements ISysFileService {
     /**
      * 获取主文件的Content-Type
      */
-    private String getContentType(MultipartFile file, boolean needTranscode) {
+    public String getContentType(FileProcessMessage message, boolean needTranscode) {
         if (needTranscode) {
             return "video/mp4";
         }
-        return file.getContentType() != null ? file.getContentType() : "application/octet-stream";
+        return message.getContentType() != null ? message.getContentType() : "application/octet-stream";
     }
 
     /**
      * 获取文件流长度
      */
-    private long getStreamLength(MultipartFile file, File tempOutputFile, File tempInputFile, boolean isVideo, boolean needTranscode) {
+    public long getStreamLength(MultipartFile file, File tempOutputFile, File tempInputFile, boolean isVideo, boolean needTranscode) {
         if (needTranscode) {
             return tempOutputFile.length();
         } else if (isVideo && !needTranscode) {
@@ -614,11 +786,10 @@ public class MinioSysFileServiceImpl implements ISysFileService {
         }
     }
 
-    // ---------------------- 原有工具方法 ----------------------
     /**
      * 判断是否为视频文件
      */
-    private boolean isVideoFile(String fileName, String contentType) {
+    public static boolean isVideoFile(String fileName, String contentType) {
         // 优先通过ContentType判断
         if (contentType != null && contentType.startsWith("video/")) {
             String suffix = getFileSuffix(fileName).toLowerCase();
@@ -633,47 +804,9 @@ public class MinioSysFileServiceImpl implements ISysFileService {
     }
 
     /**
-     * 检测视频是否为HEVC（H.265）编码
-     */
-//    private boolean isHEVCCodec(String videoPath) {
-//        FFmpegFrameGrabber grabber = null;
-//        try {
-//            grabber = new FFmpegFrameGrabber(videoPath);
-//            grabber.start();
-//
-//            // 检查是否有视频流
-//            int videoCodecId = grabber.getVideoCodec();
-//            if (videoCodecId == 0) {
-//                System.err.println("视频文件无有效视频流：" + videoPath);
-//                return false;
-//            }
-//
-//            // 转换编码名称
-//            String codecName = avcodec.avcodec_get_name(videoCodecId).getString("UTF-8");
-//            System.out.println("视频编码ID：" + videoCodecId + "，编码名称：" + codecName);
-//
-//            // 判断是否为HEVC（H.265）
-//            return videoCodecId == avcodec.AV_CODEC_ID_HEVC;
-//
-//        } catch (Exception e) {
-//            System.err.println("检测HEVC编码失败：" + e.getMessage());
-//            e.printStackTrace();
-//            return false;
-//        } finally {
-//            if (grabber != null) {
-//                try {
-//                    grabber.stop();
-//                    grabber.release();
-//                } catch (Exception e) {
-//                    e.printStackTrace();
-//                }
-//            }
-//        }
-//    }
-    /**
      * 检测视频是否为非H264编码
      */
-    private boolean isNonH264Codec(String videoPath) {
+    public boolean isNonH264Codec(String videoPath) {
         FFmpegFrameGrabber grabber = null;
         try {
             grabber = new FFmpegFrameGrabber(videoPath);
@@ -716,7 +849,7 @@ public class MinioSysFileServiceImpl implements ISysFileService {
     /**
      * 转H264编码
      */
-    private void transcodeToH264(String inputPath, String outputPath) throws Exception {
+    public void transcodeToH264(String inputPath, String outputPath) throws Exception {
         FFmpegFrameGrabber grabber = null;
         FFmpegFrameRecorder recorder = null;
 
@@ -783,10 +916,14 @@ public class MinioSysFileServiceImpl implements ISysFileService {
      * 创建自定义临时文件
      */
     private File createCustomTempFile(String prefix, String suffix) throws IOException {
+        File tempDir = new File(this.tempDir);
+//        if (!tempDir.exists()) {
+//            Files.createDirectories(tempDir.toPath());
+//        }
         if (suffix == null || suffix.trim().isEmpty()) {
             suffix = "tmp";
         }
-        File tempFile = File.createTempFile(prefix, "." + suffix, new File(CUSTOM_TEMP_DIR));
+        File tempFile = File.createTempFile(prefix, "." + suffix, tempDir);
         tempFile.deleteOnExit(); // 标记JVM退出时删除
         return tempFile;
     }
@@ -794,7 +931,7 @@ public class MinioSysFileServiceImpl implements ISysFileService {
     /**
      * 获取文件后缀
      */
-    private String getFileSuffix(String fileName) {
+    private static String getFileSuffix(String fileName) {
         if (fileName == null || !fileName.contains(".")) {
             return "";
         }
@@ -804,7 +941,7 @@ public class MinioSysFileServiceImpl implements ISysFileService {
     /**
      * 调整输出文件路径后缀为mp4
      */
-    private String adjustOutputFilePath(String originalPath, String targetSuffix) {
+    public String adjustOutputFilePath(String originalPath, String targetSuffix) {
         if (originalPath == null || originalPath.isEmpty()) {
             return "video/" + System.currentTimeMillis() + "." + targetSuffix;
         }
@@ -819,7 +956,7 @@ public class MinioSysFileServiceImpl implements ISysFileService {
     /**
      * 删除临时文件（容错处理）
      */
-    private void deleteTempFile(File tempFile) {
+    public void deleteTempFile(File tempFile) {
         if (tempFile != null && tempFile.exists()) {
             // 先尝试直接删除
             boolean deleted = tempFile.delete();

@@ -4,21 +4,28 @@ import com.atcdi.common.annotation.Anonymous;
 import com.atcdi.common.annotation.Log;
 import com.atcdi.common.core.controller.BaseController;
 import com.atcdi.common.core.domain.AjaxResult;
+import com.atcdi.common.core.domain.model.LoginUser;
 import com.atcdi.common.enums.BusinessType;
 import com.atcdi.common.utils.poi.ExcelUtil;
 import com.atcdi.xcsc.domain.FilePathMapping;
+import com.atcdi.xcsc.domain.FileProcessMessage;
 import com.atcdi.xcsc.service.IFilePathMappingService;
 import com.atcdi.xcsc.service.ISysFileService;
+import com.atcdi.xcsc.service.impl.AsyncMediaProcessService;
+import com.atcdi.xcsc.service.impl.MinioSysFileServiceImpl;
 import com.atcdi.xcsc.util.CaptureTimeUtil;
 import com.atcdi.xcsc.util.FileInfoExtractor;
+import com.atcdi.xcsc.util.MinioConfig;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
-
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import java.time.LocalDate;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * 文件逻辑
@@ -35,7 +42,14 @@ public class FilePathMappingController extends BaseController {
     private ISysFileService sysFileService;
     @Autowired
     private FileInfoExtractor fileInfoExtractor;
+    @Autowired
+    private RabbitTemplate rabbitTemplate;
+    @Autowired
+    private MinioConfig minioConfig;
 
+    // RabbitMQ队列名称
+    @Value("${rabbit.queue.file-process}")
+    private String FILE_PROCESS_QUEUE;
     /**
      * 查询文件列表
      */
@@ -195,27 +209,59 @@ public class FilePathMappingController extends BaseController {
         }
         // 上传文件路径
         List<FilePathMapping> filePathMappingList = new ArrayList<>();
+
+        LoginUser loginUser = getLoginUser();
+        String username = loginUser.getUsername();
+
         for (int i = 0; i < files.length; i++) {
             MultipartFile file = files[i];
-            String localPath = folderPath + "/" + file.getOriginalFilename();
-            FilePathMapping filePathMapping = sysFileService.uploadFile(file, localPath);
+            if (file.isEmpty()) {
+                throw new IllegalArgumentException("第" + (i+1) + "个文件为空");
+            }
+
+            // 1. 同步操作：保存文件到本地临时目录（避免MultipartFile流关闭问题）
+            String tempFilePath = sysFileService.saveToTempFile(file);
+            String bucketName = minioConfig.getBucketName();
+
+            // 2. 同步操作：保存基础记录到数据库
             FilePathMapping mapping = new FilePathMapping();
             mapping.setCreateTime(new Date());
-            mapping.setMinioPath(filePathMapping.getLocalPath());
             mapping.setFolderId(folderId);
             mapping.setAnnotationStatus("0");
-            mapping.setCreateBy(getUsername());
+            mapping.setCreateBy(username);
             mapping.setFileName(file.getOriginalFilename());
             mapping.setFileSize(String.valueOf(fileInfoExtractor.getFileSizeInMB(file)));
             mapping.setFileType(fileInfoExtractor.getFileType(file));
             mapping.setFileResolution(fileInfoExtractor.getImageResolution(file));
-            String eventTime = getCaptureTime(file, eventTimes[i]) ;
+            String eventTime = getCaptureTime(file, eventTimes[i]);
             mapping.setTimeInfo(eventTime);
-//            mapping.setTimeInfo(eventTimes[i]);
-            mapping.setLocalPath(localPath);
-            mapping.setCoverPath(filePathMapping.getCoverPath());
+            mapping.setLocalPath(folderPath + "/" + file.getOriginalFilename()); // 暂存目标路径
+            mapping.setMinioPath("http://172.16.133.149:9000" + "/" + bucketName + "/" + mapping.getLocalPath() );
+            mapping.setCoverPath(null); // 缩略图/封面暂为空
+
+            // 保存并获取ID
+            filePathMappingService.insertFilePathMapping(mapping);
+            Long mappingId = mapping.getId();
+            System.out.println("保存文件成功，文件ID为：" + mappingId);
             filePathMappingList.add(mapping);
+
+            // 3. 封装异步消息
+            FileProcessMessage message = new FileProcessMessage();
+            message.setOriginalFilename(file.getOriginalFilename());
+            message.setContentType(file.getContentType());
+            message.setFileSize(file.getSize());
+            message.setFolderPath(folderPath);
+            message.setFolderId(folderId);
+            message.setEventTime(eventTime);
+            message.setCreateBy(username);
+            message.setTempFilePath(tempFilePath);
+            message.setFileMappingId(mappingId);
+
+            // 4. 发送到RabbitMQ（异步处理）
+            rabbitTemplate.convertAndSend(FILE_PROCESS_QUEUE, message);
         }
-        return success(filePathMappingService.insertBatchFilePathMapping(filePathMappingList));
+
+        // 立即返回上传完成的响应给前端
+        return success("文件上传成功，正在后台处理转码和缩略图生成，处理完成后将更新");
     }
 }
