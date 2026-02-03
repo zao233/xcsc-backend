@@ -6,10 +6,12 @@ import com.atcdi.common.utils.SecurityUtils;
 import com.atcdi.xcsc.FolderRoleEnum;
 import com.atcdi.xcsc.domain.FilePathMapping;
 import com.atcdi.xcsc.mapper.FilePathMappingMapper;
+import com.atcdi.xcsc.mapper.FolderPathMapper;
 import com.atcdi.xcsc.service.IFilePathMappingService;
 import com.atcdi.xcsc.service.IFolderPathService;
 import com.atcdi.xcsc.util.AnnotationFileComponent;
 import jakarta.annotation.Resource;
+import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -22,6 +24,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 import static com.atcdi.common.utils.SecurityUtils.getUsername;
+import static com.atcdi.framework.datasource.DynamicDataSourceContextHolder.log;
 import static com.atcdi.xcsc.FolderRoleEnum.*;
 
 /**
@@ -38,6 +41,8 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
     private AnnotationFileComponent annotationFileComponent;
     @Resource
     private IFolderPathService folderPathService;
+    @Resource
+    private FolderPathMapper folderPathMapper;
 
     private static boolean isEmpty(String str) {
         return str == null || str.trim().isEmpty();
@@ -87,41 +92,49 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
     /*
      * 查询最近 N 天素材文件列表(首页展示）
      */
-    public Map<LocalDate, List<FilePathMapping>> selectIndexFileMap(
-            int days, int limitPerDay, SysUser user) {
-
-        // 1. 只查最近 N 天
+    public Map<LocalDate, List<FilePathMapping>> selectIndexFileMap(int days, int limitPerDay, SysUser user) {
+        // 1. 最近N天时间条件（原有逻辑，完全保留）
         LocalDateTime startTimeLdt = LocalDate.now().minusDays(days - 1).atStartOfDay();
         Date startDate = Date.from(startTimeLdt.atZone(ZoneId.systemDefault()).toInstant());
 
-        // 2. 判断用户角色
+        // 2. 用户角色判断（原有逻辑，完全保留）
         FolderRoleEnum roleEnum = getUserFolderRole(user);
-
-        List<FilePathMapping> list;
+        List<FilePathMapping> fileList = new ArrayList<>();
 
         if (roleEnum == FolderRoleEnum.SUPER_ADMIN || roleEnum == FolderRoleEnum.STUDIO) {
-            // 超管 / STUDIO：查全部文件（只限制时间）
-            list = filePathMappingMapper.selectIndexFileList(null, startDate);
+            // 管理员/Studio：查全量文件（调用FileMapper原有方法，保留）
+            fileList = filePathMappingMapper.selectIndexFileList(null, startDate);
         } else {
-            // 普通用户：加公司权限限制
-            Long companyId = user.getDeptId();
-            list = filePathMappingMapper.selectIndexFileList(companyId, startDate);
+            // ========== 普通用户：Service层整合两步逻辑（无耦合，职责清晰） ==========
+            Long userDeptId = user.getDeptId();
+            // 非空校验：避免无效deptId导致的空指针
+            if (userDeptId == null || userDeptId <= 0) {
+                log.warn("普通用户[{}]的部门ID无效，无法查询首页文件，deptId：{}", user.getUserName(), userDeptId);
+                return new LinkedHashMap<>();
+            }
+
+            // 根据用户部门ID查询文件夹bizId列表，再查询文件列表
+            List<String> userFolderBizIds = folderPathMapper.selectFolderBizIdListByCompanyId(userDeptId);
+            if (CollectionUtils.isEmpty(userFolderBizIds)) {
+                log.warn("普通用户[{}]无归属的文件夹，部门ID：{}", user.getUserName(), userDeptId);
+                return new LinkedHashMap<>();
+            }
+
+            fileList = filePathMappingMapper.selectIndexFileByFolderIds(userFolderBizIds);
         }
 
-        // 3.  分组，限制每组数量
-        return list.stream()
-                .filter(f -> f.getCreateTime() != null) // 过滤掉 createTime 为 null 的文件 todo
+        // 3. 日期分组+每日数量限制  todo 文件多了的时候可以优化（合并入sql查询，提升响应速度）
+        if (CollectionUtils.isEmpty(fileList)) {
+            return new LinkedHashMap<>();
+        }
+        return fileList.stream()
+                .filter(file -> file.getCreateTime() != null) // 过滤无创建时间的文件
                 .collect(Collectors.groupingBy(
-                        f -> f.getCreateTime()
-                                .toInstant()
-                                .atZone(ZoneId.systemDefault())
-                                .toLocalDate(),
-                        LinkedHashMap::new,
+                        file -> file.getCreateTime().toInstant().atZone(ZoneId.systemDefault()).toLocalDate(),
+                        LinkedHashMap::new, // 保留日期顺序
                         Collectors.collectingAndThen(
                                 Collectors.toList(),
-                                dayList -> dayList.stream()
-                                        .limit(limitPerDay)
-                                        .collect(Collectors.toList())
+                                dailyFiles -> dailyFiles.stream().limit(limitPerDay).collect(Collectors.toList())
                         )
                 ));
     }

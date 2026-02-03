@@ -58,6 +58,13 @@
         where biz_id = #{bizId}
     </select>
 
+    <!-- 根据公司/部门id查询 -->
+    <select id="selectFolderBizIdListByCompanyId" resultType="java.lang.String">
+        SELECT fd.biz_id
+        FROM folder_path fd
+        WHERE fd.company_id = #{companyId}
+    </select>
+
     <!-- 新增文件夹 -->
     <insert id="insertFolderPath" parameterType="com.atcdi.xcsc.domain.FolderPath" useGeneratedKeys="true" keyProperty="id">
         insert into folder_path

@@ -55,7 +55,10 @@ public class FolderPathServiceImpl implements IFolderPathService {
 
     @Override
     public List<FolderPath> selectFolderPathList(FolderPath folderPath) {
-        if (hasFolderAccess(folderPath.getBizId(), SecurityUtils.getLoginUser().getUser())) {
+        // 若有业务场景升级 优化todo
+        // 目前查询逻辑只根据pid or bizid
+        String id = StringUtils.isEmpty(folderPath.getBizId()) ? folderPath.getPid() : folderPath.getBizId();
+        if (id == null || hasFolderAccess(id, SecurityUtils.getLoginUser().getUser())) {
             return folderPathMapper.selectFolderPathList(folderPath);
         } else {
             // todo 返回错误前端处理

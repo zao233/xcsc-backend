@@ -2,6 +2,7 @@ package com.atcdi.xcsc.mapper;
 
 import com.atcdi.xcsc.domain.FolderPath;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
 
@@ -68,6 +69,13 @@ public interface FolderPathMapper {
      * @return 结果
      */
     public int deleteFolderPathByIds(String[] bizIds);
+
+    /**
+     * 按公司ID（用户deptId）查询归属的所有文件夹biz_id
+     * @param companyId 公司ID=用户deptId
+     * @return 文件夹biz_id列表（字符串类型，和file.folder_id匹配）
+     */
+    List<String> selectFolderBizIdListByCompanyId(@Param("companyId") Long companyId);
 
     // ==================== 新增字段相关查询方法 ====================
 

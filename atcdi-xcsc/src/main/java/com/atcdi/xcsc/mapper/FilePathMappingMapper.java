@@ -91,5 +91,11 @@ public interface FilePathMappingMapper {
             @Param("startTime") Date startTime
     );
 
+    /**
+     * 按文件夹biz_id列表+时间，查询首页文件（仅操作file_path_mapping表）
+     * @return 符合条件的文件列表
+     */
+    List<FilePathMapping> selectIndexFileByFolderIds(List<String> folderBizIds);
+
     List<FilePathMapping> selectFilePathMappingListByFolderId(String folderId);
 }
