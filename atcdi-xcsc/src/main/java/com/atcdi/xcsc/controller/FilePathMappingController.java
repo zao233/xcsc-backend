@@ -53,7 +53,7 @@ public class FilePathMappingController extends BaseController {
     }
 
     /**
-     * 根据文件夹id查询文件列表
+     * 通用方法 查询文件列表
      */
 //    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:list')")
     @GetMapping("/list")

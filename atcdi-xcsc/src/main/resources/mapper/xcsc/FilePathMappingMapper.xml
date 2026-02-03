@@ -102,6 +102,13 @@
                 OR annotation_content LIKE CONCAT('%', #{keyWords}, '%')
                 OR supplement_annotation LIKE CONCAT('%', #{keyWords}, '%')
             )</if>
+            <!-- 权限控制过滤（仅当authFolderBizIds非空时生效） -->
+            <if test="authFolderBizIds != null and authFolderBizIds.size() > 0">
+                AND folder_id IN
+                <foreach collection="authFolderBizIds" item="bizId" open="(" separator="," close=")">
+                    #{bizId}
+                </foreach>
+            </if>
         </where>
     </select>
 

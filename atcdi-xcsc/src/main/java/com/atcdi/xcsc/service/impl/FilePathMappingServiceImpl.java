@@ -1,6 +1,7 @@
 package com.atcdi.xcsc.service.impl;
 
 import com.atcdi.common.core.domain.entity.SysUser;
+import com.atcdi.common.core.domain.model.LoginUser;
 import com.atcdi.common.utils.DateUtils;
 import com.atcdi.common.utils.SecurityUtils;
 import com.atcdi.xcsc.FolderRoleEnum;
@@ -13,6 +14,7 @@ import com.atcdi.xcsc.util.AnnotationFileComponent;
 import jakarta.annotation.Resource;
 import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -80,12 +82,19 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
     /**
      * 查询文件列表 （todo 未作权限控制）
      *
-     * @param FilePathMapping 文件
+     * @param filePathMapping 文件
      * @return 文件
      */
-    @Override
-    public List<FilePathMapping> selectFilePathMappingList(FilePathMapping FilePathMapping) {
-        List<FilePathMapping> filePathMappingList = filePathMappingMapper.selectFilePathMappingList(FilePathMapping);
+    public List<FilePathMapping> selectFilePathMappingList(FilePathMapping filePathMapping) {
+        // 1. 获取用户权限文件夹BizId列表
+        List<String> authFolderBizIds = getUserAuthFolderBizIds();
+        // 2. 非空则设置到参数中，传给Mapper做动态过滤（null=查全量，不设置）
+        if (!CollectionUtils.isEmpty(authFolderBizIds)) {
+            filePathMapping.setAuthFolderBizIds(authFolderBizIds);
+        }
+
+        // 3.  调用Mapper查询
+        List<FilePathMapping> filePathMappingList = filePathMappingMapper.selectFilePathMappingList(filePathMapping);
         return filePathMappingList;
     }
 
@@ -97,41 +106,34 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
         LocalDateTime startTimeLdt = LocalDate.now().minusDays(days - 1).atStartOfDay();
         Date startDate = Date.from(startTimeLdt.atZone(ZoneId.systemDefault()).toInstant());
 
-        // 2. 用户角色判断（原有逻辑，完全保留）
-        FolderRoleEnum roleEnum = getUserFolderRole(user);
+        // 2. 调用公共方法获取权限文件夹BizId列表（精简原有冗余逻辑）
+        List<String> authFolderBizIds = getUserAuthFolderBizIds();
         List<FilePathMapping> fileList = new ArrayList<>();
 
-        if (roleEnum == FolderRoleEnum.SUPER_ADMIN || roleEnum == FolderRoleEnum.STUDIO) {
-            // 管理员/Studio：查全量文件（调用FileMapper原有方法，保留）
-            fileList = filePathMappingMapper.selectIndexFileList(null, startDate);
+        if (CollectionUtils.isEmpty(authFolderBizIds)) {
+            // 情况1：超级管理员/STUDIO（authFolderBizIds=null）→ 查全量
+            if (authFolderBizIds == null) {
+                fileList = filePathMappingMapper.selectIndexFileList(null, startDate);
+            }
+            // 情况2：普通用户无权限（authFolderBizIds=空列表）→ 直接返回空，无需查询
+            else {
+                log.warn("普通用户无文件查询权限，直接返回空列表");
+                return new LinkedHashMap<>();
+            }
         } else {
-            // ========== 普通用户：Service层整合两步逻辑（无耦合，职责清晰） ==========
-            Long userDeptId = user.getDeptId();
-            // 非空校验：避免无效deptId导致的空指针
-            if (userDeptId == null || userDeptId <= 0) {
-                log.warn("普通用户[{}]的部门ID无效，无法查询首页文件，deptId：{}", user.getUserName(), userDeptId);
-                return new LinkedHashMap<>();
-            }
-
-            // 根据用户部门ID查询文件夹bizId列表，再查询文件列表
-            List<String> userFolderBizIds = folderPathMapper.selectFolderBizIdListByCompanyId(userDeptId);
-            if (CollectionUtils.isEmpty(userFolderBizIds)) {
-                log.warn("普通用户[{}]无归属的文件夹，部门ID：{}", user.getUserName(), userDeptId);
-                return new LinkedHashMap<>();
-            }
-
-            fileList = filePathMappingMapper.selectIndexFileByFolderIds(userFolderBizIds);
+            // 情况3：普通用户有权限→查对应文件夹下的文件（原有逻辑）
+            fileList = filePathMappingMapper.selectIndexFileByFolderIds(authFolderBizIds);
         }
 
-        // 3. 日期分组+每日数量限制  todo 文件多了的时候可以优化（合并入sql查询，提升响应速度）
+        // 3. 日期分组+每日数量限制（原有逻辑，完全保留）
         if (CollectionUtils.isEmpty(fileList)) {
             return new LinkedHashMap<>();
         }
         return fileList.stream()
-                .filter(file -> file.getCreateTime() != null) // 过滤无创建时间的文件
+                .filter(file -> file.getCreateTime() != null)
                 .collect(Collectors.groupingBy(
                         file -> file.getCreateTime().toInstant().atZone(ZoneId.systemDefault()).toLocalDate(),
-                        LinkedHashMap::new, // 保留日期顺序
+                        LinkedHashMap::new,
                         Collectors.collectingAndThen(
                                 Collectors.toList(),
                                 dailyFiles -> dailyFiles.stream().limit(limitPerDay).collect(Collectors.toList())
@@ -268,5 +270,47 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
         filePathMappingMapper.updateFilePathMapping(mapping);
     }
 
+
+
+    // ========== 公共权限方法：获取用户有权限的文件夹BizId列表 ==========
+    /**
+     * 获取当前登录用户有权限的文件夹BizId列表
+     * 权限规则和首页查询完全一致：超级管理员/STUDIO返回null（查全量），普通用户返回部门对应的文件夹BizId列表
+     * @return 有权限的文件夹BizId列表（null=查全量，空列表=无权限）
+     */
+    private List<String> getUserAuthFolderBizIds() {
+        try {
+            // 1. 获取当前登录用户（项目通用方式，和你登录校验逻辑一致，若有工具类可替换）
+            LoginUser loginUser = (LoginUser) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+            SysUser user = loginUser.getUser();
+            if (user == null) {
+                log.warn("获取登录用户信息失败，无文件查询权限");
+                return new ArrayList<>();
+            }
+
+            // 2. 角色判断（和selectIndexFileMap完全一致的权限规则，统一维护）
+            FolderRoleEnum roleEnum = getUserFolderRole(user);
+            // 超级管理员/STUDIO：返回null，标识查全量文件，不做权限过滤
+            if (roleEnum == FolderRoleEnum.SUPER_ADMIN || roleEnum == FolderRoleEnum.STUDIO) {
+                return null;
+            }
+
+            // 3. 普通用户：根据部门ID查权限文件夹BizId列表（复用原有逻辑）
+            Long userDeptId = user.getDeptId();
+            if (userDeptId == null || userDeptId <= 0) {
+                log.warn("普通用户[{}]部门ID无效，无文件查询权限，deptId：{}", user.getUserName(), userDeptId);
+                return new ArrayList<>();
+            }
+            List<String> authFolderBizIds = folderPathMapper.selectFolderBizIdListByCompanyId(userDeptId);
+            if (CollectionUtils.isEmpty(authFolderBizIds)) {
+                log.warn("普通用户[{}]无归属的文件夹，无文件查询权限，deptId：{}", user.getUserName(), userDeptId);
+                return new ArrayList<>();
+            }
+            return authFolderBizIds;
+        } catch (Exception e) {
+            log.error("获取用户文件权限文件夹列表失败", e);
+            return new ArrayList<>();
+        }
+    }
 
 }
