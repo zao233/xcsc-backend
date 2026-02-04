@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 import static com.atcdi.xcsc.FolderRoleEnum.getUserFolderRole;
 
@@ -58,13 +59,41 @@ public class FolderPathServiceImpl implements IFolderPathService {
         // 若有业务场景升级 优化todo
         // 目前查询逻辑只根据pid or bizid
         String id = StringUtils.isEmpty(folderPath.getBizId()) ? folderPath.getPid() : folderPath.getBizId();
-        if (id == null || hasFolderAccess(id, SecurityUtils.getLoginUser().getUser())) {
+
+        // 1. 新增：id为null直接返回空，前置非空防护（核心修复1）
+        if (id == null) {
+            return new ArrayList<>();
+        }
+        // 2. 获取登录用户，非空防护（避免后续getUser()空指针）
+        SysUser loginUser = SecurityUtils.getLoginUser().getUser();
+        if (loginUser == null) {
+            return new ArrayList<>();
+        }
+
+        // 3. 根文件夹(pid="0")：先查询所有，再对结果做权限过滤
+        if ("0".equals(id)) {
+            List<FolderPath> allList = folderPathMapper.selectFolderPathList(folderPath);
+            // 超级管理员/工作室直接返回，普通用户过滤结果
+            FolderRoleEnum userRole = FolderRoleEnum.getUserFolderRole(loginUser);
+            if (FolderRoleEnum.SUPER_ADMIN == userRole || FolderRoleEnum.STUDIO == userRole) {
+                return allList;
+            }
+            // 普通用户过滤：自身deptId=companyId 或 isShare=1（共享文件夹）
+            return allList.stream().filter(folder -> {
+                if (folder == null) return false;
+                boolean companyMatch = Objects.equals(folder.getCompanyId(), loginUser.getDeptId());
+                boolean isShare = Objects.equals(folder.getIsShared(), 1);
+                return companyMatch || isShare;
+            }).collect(Collectors.toList());
+        }
+
+        // 4. 子文件夹：先验权，有权限才返回（原有逻辑，无任何修改）
+        if (hasFolderAccess(id, loginUser)) {
             return folderPathMapper.selectFolderPathList(folderPath);
         } else {
             // todo 返回错误前端处理
             return new ArrayList<>();
         }
-
     }
 
     @Override
@@ -148,20 +177,22 @@ public class FolderPathServiceImpl implements IFolderPathService {
     @Override
     public boolean hasFolderAccess(String folderId, SysUser user){
         //  超级管理员和工作室拥有所有文件夹权限
-        if (FolderRoleEnum.getUserFolderRole(user) ==  FolderRoleEnum.SUPER_ADMIN ||
-                FolderRoleEnum.getUserFolderRole(user) ==  FolderRoleEnum.STUDIO) {
+        FolderRoleEnum userRole = FolderRoleEnum.getUserFolderRole(user);
+        if (userRole == FolderRoleEnum.SUPER_ADMIN || userRole == FolderRoleEnum.STUDIO) {
             return true;
         }
-
+        // 基础非空防护
         if (folderId == null || user == null) {
             return false;
         }
-
+        // 查询文件夹信息
         FolderPath folder = selectFolderPathByBizId(folderId);
         if (folder == null) {
             return false;
         }
-
-        return Objects.equals(folder.getCompanyId(), user.getDeptId());
+        // 文件夹是共享的（isShared=1）
+        boolean companyMatch = Objects.equals(folder.getCompanyId(), user.getDeptId());
+        boolean isShareFolder = Objects.equals(folder.getIsShared(), 1);
+        return companyMatch || isShareFolder;
     }
 }

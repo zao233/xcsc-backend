@@ -34,7 +34,7 @@ public class FolderPathController extends BaseController {
      */
 //    @PreAuthorize("@ss.hasPermi('xcsc:folderPath:list')")
     @GetMapping("/list")
-    @Anonymous
+//    @Anonymous
     public AjaxResult list(FolderPath folderPath) {
         List<FolderPath> list = iFolderPathService.selectFolderPathList(folderPath);
         return success(list);
