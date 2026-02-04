@@ -2,6 +2,7 @@ package com.atcdi.xcsc.controller;
 
 import com.atcdi.common.annotation.Anonymous;
 import com.atcdi.common.annotation.Log;
+import com.atcdi.common.constant.HttpStatus;
 import com.atcdi.common.core.controller.BaseController;
 import com.atcdi.common.core.domain.AjaxResult;
 import com.atcdi.common.core.domain.model.LoginUser;
@@ -13,20 +14,26 @@ import com.atcdi.xcsc.service.IFilePathMappingService;
 import com.atcdi.xcsc.service.ISysFileService;
 import com.atcdi.xcsc.service.impl.AsyncMediaProcessService;
 import com.atcdi.xcsc.service.impl.MinioSysFileServiceImpl;
-import com.atcdi.xcsc.util.CaptureTimeUtil;
-import com.atcdi.xcsc.util.FileInfoExtractor;
-import com.atcdi.xcsc.util.MinioConfig;
+import com.atcdi.xcsc.util.*;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.web.bind.annotation.*;
+import java.io.*;
+import java.nio.file.Files;
+import java.util.UUID;
+import java.io.*;
+import java.nio.file.Files;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
-
+import java.util.stream.Collectors;
+import com.atcdi.common.utils.StringUtils;
 /**
  * 文件逻辑
  *
@@ -46,10 +53,13 @@ public class FilePathMappingController extends BaseController {
     private RabbitTemplate rabbitTemplate;
     @Autowired
     private MinioConfig minioConfig;
+    @Autowired
+    private UploadConfig uploadConfig;
 
     // RabbitMQ队列名称
-    @Value("${rabbit.queue.file-process}")
+    @Value(value = "${spring.rabbitmq.queue.file-process}")
     private String FILE_PROCESS_QUEUE;
+
     /**
      * 查询文件列表
      */
@@ -187,81 +197,338 @@ public class FilePathMappingController extends BaseController {
             return lastModifiedTime; // 复用兜底逻辑
         }
     }
+    /**
+     * 接口1：查询已上传分块（断点续传核心）
+     * GET /api/upload/check?fileHash=xxx
+     */
+    @GetMapping("/check")
+    public AjaxResult checkUploadedChunks(@RequestParam String fileHash) {
+        try {
+            // 1. 验证参数
+            if (fileHash == null || fileHash.trim().isEmpty()) {
+                // 替换：使用AjaxResult.error + 400状态码（WARN对应400）
+                return AjaxResult.error(HttpStatus.WARN, "文件哈希不能为空");
+            }
+
+            // 2. 获取该文件的临时分块目录
+            File chunkDir = new File(uploadConfig.getTempUploadDir(), fileHash);
+            List<Integer> uploadedChunks = new ArrayList<>();
+
+            // 3. 读取已上传的分块索引
+            if (chunkDir.exists() && chunkDir.isDirectory()) {
+                File[] chunkFiles = chunkDir.listFiles((dir, name) -> name.endsWith(".chunk"));
+                if (chunkFiles != null) {
+                    uploadedChunks = Arrays.stream(chunkFiles)
+                            .map(file -> {
+                                // 从文件名（如 0.chunk）解析分块索引
+                                String fileName = file.getName();
+                                return Integer.parseInt(fileName.substring(0, fileName.lastIndexOf(".")));
+                            })
+                            .sorted()
+                            .collect(Collectors.toList());
+                }
+            }
+
+            // 4. 返回结果：封装data数据，使用AjaxResult.success
+            Map<String, Object> result = new HashMap<>();
+            result.put("uploadedChunks", uploadedChunks);
+            return AjaxResult.success("查询已上传分块成功", result);
+
+        } catch (Exception e) {
+            e.printStackTrace();
+            // 替换：使用AjaxResult.error + 500状态码（ERROR对应500）
+            return AjaxResult.error("查询已上传分块失败：" + e.getMessage());
+        }
+    }
 
     /**
-     * 批量上传
-     *
-     //     * @param files
-     //     * @return
-     //     * @throws Exception
+     * 接口2：上传单个分块
+     * POST /api/upload/chunk
+     * FormData参数：fileChunk、fileHash、chunkIndex、totalChunks、folderId、folderPath、eventTimes、fileName
      */
-//    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:add')")
-    @Log(title = "上传文件", businessType = BusinessType.INSERT)
-    @PostMapping("/uploads")
-    @Anonymous
-    public AjaxResult uploadFiles(@RequestParam("files") MultipartFile[] files,
-                                  @RequestParam("eventTimes") String[] eventTimes,
-                                  @RequestParam("folderId") String folderId,
-                                  @RequestParam("folderPath") String folderPath
+    @PostMapping("/chunk")
+    public AjaxResult uploadChunk(
+            @RequestParam("fileChunk") MultipartFile fileChunk,
+            @RequestParam String fileHash,
+            @RequestParam Integer chunkIndex,
+            @RequestParam Integer totalChunks,
+            @RequestParam(required = false) String folderId,
+            @RequestParam(required = false) String folderPath,
+            @RequestParam(required = false) String eventTimes,
+            @RequestParam(required = false) String fileName
     ) {
-        if (files.length != eventTimes.length) {
-            throw new RuntimeException("文件数量和创建时间不一致");
+        // ========== 1. 基础参数校验 ==========
+        if (fileChunk == null || fileChunk.isEmpty()) {
+            return AjaxResult.error(HttpStatus.WARN, "分块文件不能为空");
         }
-        // 上传文件路径
-        List<FilePathMapping> filePathMappingList = new ArrayList<>();
+        if (StringUtils.isEmpty(fileHash)) {
+            return AjaxResult.error(HttpStatus.WARN, "文件哈希不能为空");
+        }
+        if (chunkIndex == null || totalChunks == null) {
+            return AjaxResult.error(HttpStatus.WARN, "分块索引和总分块数不能为空");
+        }
 
+        // ========== 2. 路径与文件对象构建 ==========
+        // 构建分块目录（绝对路径，无相对路径）
+        File chunkDir = new File(uploadConfig.getTempUploadDir(), fileHash);
+        // 构建分块文件（如：0.chunk）
+        File chunkFile = new File(chunkDir, chunkIndex + ".chunk");
+
+        try {
+            // ========== 3. 权限预检查（排障关键） ==========
+            // 检查根目录是否可写
+            if (!uploadConfig.isDirectoryWritable(uploadConfig.getTempUploadDir())) {
+                return AjaxResult.error(HttpStatus.ERROR,
+                        "临时根目录无写入权限：" + uploadConfig.getTempUploadDir());
+            }
+
+            // ========== 4. 保存分块文件（核心：使用可靠工具类） ==========
+            uploadConfig.saveFile(fileChunk, chunkFile);
+
+            // ========== 5. 分块大小验证 ==========
+            long actualSize = chunkFile.length();
+            // 非最后一个分块，必须等于16MB；最后一个分块可以小于等于16MB
+            if (chunkIndex < totalChunks - 1 && actualSize != UploadConfig.CHUNK_SIZE) {
+                // 删除异常分块
+                if (chunkFile.exists()) {
+                    chunkFile.delete();
+                }
+                return AjaxResult.error(HttpStatus.WARN,
+                        String.format("分块%d大小异常：实际%d字节，预期%d字节",
+                                chunkIndex, actualSize, UploadConfig.CHUNK_SIZE));
+            }
+
+            // ========== 6. 返回成功 ==========
+            return AjaxResult.success(String.format("分块%d上传成功（大小：%d字节）",
+                    chunkIndex, actualSize));
+
+        } catch (IOException e) {
+            // ========== 异常处理 ==========
+            e.printStackTrace();
+            // 清理残留文件
+            if (chunkFile.exists()) {
+                chunkFile.delete();
+            }
+            return AjaxResult.error(HttpStatus.ERROR,
+                    "分块" + chunkIndex + "上传失败：" + e.getMessage());
+        }
+    }
+
+    /**
+     * 接口3：合并分块
+     * POST /api/upload/merge
+     * JSON参数：fileHash、fileName、totalChunks、folderId、folderPath
+     */
+    @PostMapping("/merge")
+    public AjaxResult mergeChunks(@RequestBody Map<String, Object> params) {
+        try {
+            // 1. 解析参数
+            String fileHash = (String) params.get("fileHash");
+            String fileName = (String) params.get("fileName");
+            Integer totalChunks = (Integer) params.get("totalChunks");
+            String folderId = (String) params.get("folderId");
+            String folderPath = (String) params.get("folderPath");
+            String eventTimes = (String) params.get("eventTimes");
+            String contentType = (String) params.get("contentType");
+
+            // 2. 验证参数
+            if (fileHash == null || fileHash.trim().isEmpty()) {
+                return AjaxResult.error(HttpStatus.WARN, "文件哈希不能为空");
+            }
+            if (fileName == null || fileName.trim().isEmpty()) {
+                return AjaxResult.error(HttpStatus.WARN, "文件名不能为空");
+            }
+            if (totalChunks == null || totalChunks <= 0) {
+                return AjaxResult.error(HttpStatus.WARN, "总分块数必须大于0");
+            }
+
+            // 3. 检查分块是否完整
+            File chunkDir = new File(uploadConfig.getTempUploadDir(), fileHash);
+            if (!chunkDir.exists()) {
+                return AjaxResult.error(HttpStatus.WARN, "分块目录不存在，合并失败");
+            }
+
+            // 复用check接口的逻辑获取已上传分块
+            List<Integer> uploadedChunks = new ArrayList<>();
+            File[] chunkFiles = chunkDir.listFiles((dir, name) -> name.endsWith(".chunk"));
+            if (chunkFiles != null) {
+                uploadedChunks = Arrays.stream(chunkFiles)
+                        .map(file -> {
+                            String name = file.getName();
+                            return Integer.parseInt(name.substring(0, name.lastIndexOf(".")));
+                        })
+                        .sorted()
+                        .collect(Collectors.toList());
+            }
+
+            if (uploadedChunks.size() != totalChunks) {
+                return AjaxResult.error(HttpStatus.WARN,
+                        "分块不完整：已上传" + uploadedChunks.size() + "块，需要" + totalChunks + "块");
+            }
+
+            // 4. 创建最终文件目录（支持folderId和folderPath分层）
+            File finalDir = new File(uploadConfig.getFinalUploadDir());
+            if (folderId != null && !folderId.trim().isEmpty()) {
+                finalDir = new File(finalDir, folderId);
+            }
+            if (folderPath != null && !folderPath.trim().isEmpty()) {
+                // 处理路径分隔符（兼容Windows/Linux）
+                String[] pathParts = folderPath.split("/");
+                for (String part : pathParts) {
+                    if (!part.trim().isEmpty()) {
+                        finalDir = new File(finalDir, part);
+                    }
+                }
+            }
+            if (!finalDir.exists()) {
+                finalDir.mkdirs();
+            }
+
+            // 5. 合并分块到最终文件
+            File finalFile = new File(finalDir, fileName);
+            try (FileOutputStream fos = new FileOutputStream(finalFile, true)) {
+                for (int i = 0; i < totalChunks; i++) {
+                    File chunkFile = new File(chunkDir, i + ".chunk");
+                    if (!chunkFile.exists()) {
+                        throw new Exception("分块 " + i + " 缺失，合并失败");
+                    }
+                    // 读取分块内容并写入最终文件
+                    Files.copy(chunkFile.toPath(), fos);
+                    // 删除已合并的分块（可选，也可批量删除）
+                    chunkFile.delete();
+                    System.out.println("合并分块已删除");
+                }
+            }
+
+            // 6. 删除临时分块目录
+            deleteDirectory(chunkDir);
+
+            // 7. 返回结果：封装文件信息
+            Map<String, Object> result = new HashMap<>();
+//            result.put("fileName", fileName);
+//            result.put("filePath", finalFile.getAbsolutePath());
+//            result.put("message", "文件合并成功");
+//            return AjaxResult.success("文件合并成功", result);
+            MultipartFile mergedMultipartFile = new LocalMultipartFile(finalFile, fileName, contentType);
+//            String finalPath = finalDir + File.separator + fileName;
+            String finalPath = finalDir + File.separator + fileName;
+            result = processCompleteFile(mergedMultipartFile, eventTimes, folderId, folderPath, finalPath);
+            return AjaxResult.success("文件上传成功，正在后台处理转码和缩略图生成，处理完成后将更新", result);
+
+        } catch (Exception e) {
+            e.printStackTrace();
+            return AjaxResult.error("文件合并失败：" + e.getMessage());
+        }
+    }
+
+    /**
+     * 递归删除目录及文件
+     */
+    private void deleteDirectory(File file) {
+        if (file == null || !file.exists()) {
+            return;
+        }
+        if (file.isDirectory()) {
+            File[] files = file.listFiles();
+            if (files != null) {
+                for (File f : files) {
+                    deleteDirectory(f);
+                }
+            }
+        }
+        file.delete();
+    }
+
+
+
+    // ---------------------------------------------------------
+// 内部类：将本地 File 包装为 MultipartFile
+// ---------------------------------------------------------
+    public static class LocalMultipartFile implements MultipartFile {
+        private final File file;
+        private final String originalFilename;
+        private final String contentType;
+
+        public LocalMultipartFile(File file, String originalFilename, String contentType) {
+            this.file = file;
+            this.originalFilename = originalFilename;
+            this.contentType = contentType;
+        }
+
+        @Override
+        public String getName() { return "files"; }
+        @Override
+        public String getOriginalFilename() { return originalFilename; }
+        @Override
+        public String getContentType() { return contentType; }
+        @Override
+        public boolean isEmpty() { return file.length() == 0; }
+        @Override
+        public long getSize() { return file.length(); }
+        @Override
+        public byte[] getBytes() throws IOException { return Files.readAllBytes(file.toPath()); }
+        @Override
+        public InputStream getInputStream() throws IOException { return new FileInputStream(file); }
+        @Override
+        public void transferTo(File dest) throws IOException, IllegalStateException {
+            // 如果 processCompleteFile 内部调用了 transferTo，这里实现简单的移动或拷贝
+            Files.copy(file.toPath(), dest.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    // 提取原有文件处理逻辑为独立方法
+    private AjaxResult processCompleteFile(MultipartFile file, String eventTime, String folderId, String folderPath, String finalPath) {
+        if (file.isEmpty()) {
+            throw new IllegalArgumentException("文件为空");
+        }
+
+        // 原有逻辑开始
+        List<FilePathMapping> filePathMappingList = new ArrayList<>();
         LoginUser loginUser = getLoginUser();
         String username = loginUser.getUsername();
 
-        for (int i = 0; i < files.length; i++) {
-            MultipartFile file = files[i];
-            if (file.isEmpty()) {
-                throw new IllegalArgumentException("第" + (i+1) + "个文件为空");
-            }
+        // 1. 同步操作：保存文件到本地临时目录
+//        String tempFilePath = sysFileService.saveToTempFile(file);
+        String tempFilePath = finalPath;
+        String bucketName = minioConfig.getBucketName();
 
-            // 1. 同步操作：保存文件到本地临时目录（避免MultipartFile流关闭问题）
-            String tempFilePath = sysFileService.saveToTempFile(file);
-            String bucketName = minioConfig.getBucketName();
+        // 2. 同步操作：保存基础记录到数据库
+        FilePathMapping mapping = new FilePathMapping();
+        mapping.setCreateTime(new Date());
+        mapping.setFolderId(folderId);
+        mapping.setAnnotationStatus("0");
+        mapping.setCreateBy(username);
+        mapping.setFileName(file.getOriginalFilename());
+        mapping.setFileSize(String.valueOf(fileInfoExtractor.getFileSizeInMB(file)));
+        mapping.setFileType(fileInfoExtractor.getFileType(file));
+        mapping.setFileResolution(fileInfoExtractor.getImageResolution(file));
+        String eventTimeFinal = getCaptureTime(file, eventTime);
+        mapping.setTimeInfo(eventTimeFinal);
+        mapping.setLocalPath(folderPath + "/" + file.getOriginalFilename());
+        mapping.setMinioPath("http://172.16.133.149:9000" + "/" + bucketName + "/" + mapping.getLocalPath());
+        mapping.setCoverPath(null);
 
-            // 2. 同步操作：保存基础记录到数据库
-            FilePathMapping mapping = new FilePathMapping();
-            mapping.setCreateTime(new Date());
-            mapping.setFolderId(folderId);
-            mapping.setAnnotationStatus("0");
-            mapping.setCreateBy(username);
-            mapping.setFileName(file.getOriginalFilename());
-            mapping.setFileSize(String.valueOf(fileInfoExtractor.getFileSizeInMB(file)));
-            mapping.setFileType(fileInfoExtractor.getFileType(file));
-            mapping.setFileResolution(fileInfoExtractor.getImageResolution(file));
-            String eventTime = getCaptureTime(file, eventTimes[i]);
-            mapping.setTimeInfo(eventTime);
-            mapping.setLocalPath(folderPath + "/" + file.getOriginalFilename()); // 暂存目标路径
-            mapping.setMinioPath("http://172.16.133.149:9000" + "/" + bucketName + "/" + mapping.getLocalPath() );
-            mapping.setCoverPath(null); // 缩略图/封面暂为空
+        // 保存并获取ID
+        filePathMappingService.insertFilePathMapping(mapping);
+        Long mappingId = mapping.getId();
+        System.out.println("保存文件成功，文件ID为：" + mappingId);
+        filePathMappingList.add(mapping);
 
-            // 保存并获取ID
-            filePathMappingService.insertFilePathMapping(mapping);
-            Long mappingId = mapping.getId();
-            System.out.println("保存文件成功，文件ID为：" + mappingId);
-            filePathMappingList.add(mapping);
+        // 3. 封装异步消息
+        FileProcessMessage message = new FileProcessMessage();
+        message.setOriginalFilename(file.getOriginalFilename());
+        message.setContentType(file.getContentType());
+        message.setFileSize(file.getSize());
+        message.setFolderPath(folderPath);
+        message.setFolderId(folderId);
+        message.setEventTime(eventTimeFinal);
+        message.setCreateBy(username);
+        message.setTempFilePath(tempFilePath);
+        message.setFileMappingId(mappingId);
 
-            // 3. 封装异步消息
-            FileProcessMessage message = new FileProcessMessage();
-            message.setOriginalFilename(file.getOriginalFilename());
-            message.setContentType(file.getContentType());
-            message.setFileSize(file.getSize());
-            message.setFolderPath(folderPath);
-            message.setFolderId(folderId);
-            message.setEventTime(eventTime);
-            message.setCreateBy(username);
-            message.setTempFilePath(tempFilePath);
-            message.setFileMappingId(mappingId);
+        // 4. 发送到RabbitMQ（异步处理）
+        rabbitTemplate.convertAndSend(FILE_PROCESS_QUEUE, message);
 
-            // 4. 发送到RabbitMQ（异步处理）
-            rabbitTemplate.convertAndSend(FILE_PROCESS_QUEUE, message);
-        }
-
-        // 立即返回上传完成的响应给前端
         return success("文件上传成功，正在后台处理转码和缩略图生成，处理完成后将更新");
     }
 }

@@ -101,6 +101,8 @@ spring:
           max-wait: -1ms
   # RabbitMQ 配置
   rabbitmq:
+    queue:
+      file-process: test.file.process.queue  # 文件处理队列名
     # 基础连接配置
     host: 172.16.133.148         # RabbitMQ 服务器地址（生产环境改为实际IP）
     port: 5672               # 默认端口
@@ -111,8 +113,7 @@ spring:
       simple:
         concurrency: 1
         max-concurrency: 1
-    queue:
-      file-process: test.file.process.queue  # 文件处理队列名
+
 
 # token配置
 token:
@@ -157,3 +158,8 @@ minio:
   CoverBucketName: testcover
   publicUrl: http:/172.16.133.149:9000
 
+upload:
+  temp:
+    dir: G:\IntelliJ IDEA 2025.2.1\xcsc-backend\minio_upload_temp\temp_uploads
+  final:
+    dir: G:\IntelliJ IDEA 2025.2.1\xcsc-backend\minio_upload_temp\uploads

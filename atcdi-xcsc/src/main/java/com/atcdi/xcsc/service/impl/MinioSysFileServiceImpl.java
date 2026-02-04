@@ -5,6 +5,7 @@ import com.atcdi.xcsc.domain.FilePathMapping;
 import com.atcdi.xcsc.domain.FileProcessMessage;
 import com.atcdi.xcsc.domain.FileProcessResult;
 import com.atcdi.xcsc.domain.ObjectItem;
+import com.atcdi.xcsc.service.IFilePathMappingService;
 import com.atcdi.xcsc.service.ISysFileService;
 import com.atcdi.xcsc.util.MinioConfig;
 import io.minio.*;
@@ -41,6 +42,8 @@ import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
@@ -62,6 +65,8 @@ public class MinioSysFileServiceImpl implements ISysFileService {
     private MinioClient minioClient;
     @Autowired
     private AsyncMediaProcessService asyncMediaProcessService;
+    @Autowired
+    private IFilePathMappingService filePathMappingService;
     // 临时文件目录
     private String tempDir =System.getProperty("user.dir") + File.separator + "minio_upload_temp";;
 
@@ -88,6 +93,8 @@ public class MinioSysFileServiceImpl implements ISysFileService {
     private static final int THUMBNAIL_WIDTH = 320;  // 列表页缩略图宽度
     private static final int THUMBNAIL_HEIGHT = 180; // 列表页缩略图高度
     private static final float THUMBNAIL_QUALITY = 0.8f; // 缩略图压缩质量（0.0-1.0）
+
+
 
 
     /**
@@ -410,10 +417,13 @@ public class MinioSysFileServiceImpl implements ISysFileService {
                 // 检测编码是否需要转码
                 needTranscode = isNonH264Codec(tempInputFile.getAbsolutePath());
 
-                // 生成视频封面
+                // 生成视频封面（使用try-with-resources关闭流）
                 String coverFileName = generateThumbFileName(message.getOriginalFilename(), "video_cover");
                 thumbTempFile = createCustomTempFile("video_cover_", "jpg");
-                generateVideoCover(tempInputFile.getAbsolutePath(), thumbTempFile);
+                // 确保封面生成过程中所有流都被关闭
+                try (FileInputStream videoInputStream = new FileInputStream(tempInputFile)) {
+                    generateVideoCover(tempInputFile.getAbsolutePath(), thumbTempFile);
+                }
                 coverAccessUrl = uploadThumbToMinIO(thumbTempFile, coverFileName);
                 log.info("视频封面已上传：{}", coverAccessUrl);
 
@@ -427,16 +437,20 @@ public class MinioSysFileServiceImpl implements ISysFileService {
                     uploadInputStream = new FileInputStream(tempInputFile);
                 }
 
-                // 4. 图片处理
+                // 4. 图片处理（核心修复：关闭FileInputStream）
             } else if (isImage) {
-                // 生成缩略图
                 String thumbFileName = generateThumbFileName(message.getOriginalFilename(), "image_thumb");
                 thumbTempFile = createCustomTempFile("image_thumb_", getFileSuffix(message.getOriginalFilename()));
-                generateImageThumbnail(new FileInputStream(tempInputFile), thumbTempFile);
+
+                // 关键：用try-with-resources包裹FileInputStream，确保流自动关闭
+                try (FileInputStream inputStream = new FileInputStream(tempInputFile)) {
+                    generateImageThumbnail(inputStream, thumbTempFile);
+                }
+
                 coverAccessUrl = uploadThumbToMinIO(thumbTempFile, thumbFileName);
                 log.info("图片缩略图已上传：{}", coverAccessUrl);
 
-                // 原文件流
+                // 原文件流（后续上传用，finally中关闭）
                 uploadInputStream = new FileInputStream(tempInputFile);
 
                 // 5. 其他文件
@@ -448,7 +462,6 @@ public class MinioSysFileServiceImpl implements ISysFileService {
             String contentType = getContentType(message, needTranscode);
             long streamLength = needTranscode ? tempOutputFile.length() : tempInputFile.length();
 
-            // 构建上传参数（优化分块上传，避免直接内存溢出）
             PutObjectArgs.Builder putBuilder = PutObjectArgs.builder()
                     .bucket(bucketName)
                     .object(targetFilePath)
@@ -471,15 +484,13 @@ public class MinioSysFileServiceImpl implements ISysFileService {
 
             log.info("文件异步处理完成：{}", fileAccessUrl);
 
-            // 删除临时文件
-            deleteTempFile(tempInputFile);
-            deleteTempFile(tempOutputFile);
-            deleteTempFile(thumbTempFile);
+            // 更新数据库状态
+            FilePathMapping mapping = new FilePathMapping();
+            mapping.setId((int)message.getFileMappingId());
+            mapping.setMinioPath(result.getFileAccessUrl());
+            mapping.setCoverPath(result.getCoverAccessUrl());
+            filePathMappingService.updateFilePathMapping(mapping);
 
-            // 删除原始临时文件（上传的源文件）
-            if (message.getTempFilePath() != null) {
-                deleteTempFile(new File(message.getTempFilePath()));
-            }
             return result;
 
         } catch (Exception e) {
@@ -489,26 +500,43 @@ public class MinioSysFileServiceImpl implements ISysFileService {
             return result;
 
         } finally {
-            // 关闭流（关键：释放直接内存）
+            // 1. 关闭所有显式声明的流（核心：确保uploadInputStream关闭）
             if (uploadInputStream != null) {
                 try {
                     uploadInputStream.close();
+                    log.debug("上传流已关闭");
                 } catch (IOException e) {
-                    log.warn("关闭输入流失败", e);
+                    log.warn("关闭上传输入流失败", e);
                 }
             }
 
-//            // 删除临时文件
-//            deleteTempFile(tempInputFile);
-//            deleteTempFile(tempOutputFile);
-//            deleteTempFile(thumbTempFile);
-//
-//            // 删除原始临时文件（上传的源文件）
-//            if (message.getTempFilePath() != null) {
-//                deleteTempFile(new File(message.getTempFilePath()));
-//            }
+            // 2. 额外保障：强制释放文件句柄（针对Windows系统）
+            System.gc();
+            System.runFinalization();
+
+            // 3. 删除临时文件（调用你修改后的deleteTempFile方法）
+            log.debug("开始删除临时文件");
+            //删除临时文件
+            deleteTempFile(tempInputFile);
+            //删除转码后文件
+            deleteTempFile(tempOutputFile);
+            //删除封面缩略图
+            deleteTempFile(thumbTempFile);
+
+            // 4. 目录删除：仅当目录为空时才标记删除，避免无效操作
+            if (tempInputFile != null) {
+                File parentDir = tempInputFile.getParentFile().getParentFile();
+                if (parentDir != null && parentDir.exists()) {
+                    // 检查目录是否为空
+                    File[] files = parentDir.listFiles();
+                    if (files != null && files.length == 0) {
+                        parentDir.deleteOnExit();
+                    }
+                }
+            }
         }
     }
+
 
 
     @Override
@@ -630,7 +658,26 @@ public class MinioSysFileServiceImpl implements ISysFileService {
             throw new RuntimeException("文件处理失败：" + e.getMessage(), e);
         }
     }
-
+    /**
+     * 递归删除目录及文件
+     */
+    private void deleteDirectory(File file) {
+        if (file == null || !file.exists()) {
+            return;
+        }
+        if (file.isDirectory()) {
+            File[] files = file.listFiles();
+            if (files != null) {
+                for (File f : files) {
+                    deleteDirectory(f);
+                }
+            }
+        }
+        boolean del = file.delete();
+        if(!del){
+            file.deleteOnExit();
+        }
+    }
 
     // 辅助方法：生成唯一文件名
     private String generateUniqueFileName(String originalFileName) {
@@ -954,20 +1001,88 @@ public class MinioSysFileServiceImpl implements ISysFileService {
     }
 
     /**
-     * 删除临时文件（容错处理）
+     * 删除临时文件（容错处理，带失败原因输出）
      */
     public void deleteTempFile(File tempFile) {
-        if (tempFile != null && tempFile.exists()) {
-            // 先尝试直接删除
-            boolean deleted = tempFile.delete();
-            if (deleted) {
-                System.out.println("临时文件已删除：" + tempFile.getAbsolutePath());
-            } else {
-                // 删除失败则标记JVM退出时删除
-                tempFile.deleteOnExit();
-                System.err.println("临时文件删除失败，已标记JVM退出时清理：" + tempFile.getAbsolutePath());
-            }
+        // 空值校验
+        if (tempFile == null) {
+            System.err.println("临时文件对象为null，无法执行删除操作");
+            return;
         }
+
+        Path filePath = Paths.get(tempFile.getAbsolutePath());
+
+        // 文件不存在校验
+        if (!Files.exists(filePath)) {
+            System.out.println("临时文件不存在，无需删除：" + tempFile.getAbsolutePath());
+            return;
+        }
+
+        try {
+            // 尝试删除文件/目录（Files.delete支持文件和空目录，非空目录需递归删除）
+            if (Files.isDirectory(filePath)) {
+                // 递归删除非空目录
+                deleteDirectoryRecursively(filePath);
+            } else {
+                // 先尝试取消只读属性（解决权限问题）
+                tempFile.setWritable(true);
+                Files.delete(filePath);
+            }
+            System.out.println("临时文件已删除：" + tempFile.getAbsolutePath());
+        } catch (IOException e) {
+            // 捕获具体异常，输出详细失败原因
+            String failureReason = getDeleteFailureReason(e);
+            System.err.println("临时文件删除失败：" + tempFile.getAbsolutePath()
+                    + "，失败原因：" + failureReason);
+
+            // 标记JVM退出时删除，作为兜底方案
+            tempFile.deleteOnExit();
+            System.err.println("已标记JVM退出时清理该文件：" + tempFile.getAbsolutePath());
+        }
+    }
+
+    /**
+     * 递归删除目录及其中所有内容
+     * @param dirPath 目录路径
+     * @throws IOException 删除过程中出现IO异常
+     */
+    private void deleteDirectoryRecursively(Path dirPath) throws IOException {
+        if (Files.isDirectory(dirPath)) {
+            // 遍历目录下所有文件/子目录
+            Files.list(dirPath).forEach(path -> {
+                try {
+                    if (Files.isDirectory(path)) {
+                        deleteDirectoryRecursively(path);
+                    } else {
+                        // 删除文件前取消只读属性
+                        File file = path.toFile();
+                        file.setWritable(true);
+                        Files.delete(path);
+                    }
+                } catch (IOException e) {
+                    throw new RuntimeException("删除子文件/目录失败：" + path, e);
+                }
+            });
+        }
+        // 删除空目录
+        Files.delete(dirPath);
+    }
+
+    /**
+     * 解析删除失败的具体原因
+     * @param e 捕获的IO异常
+     * @return 可读的失败原因描述
+     */
+    private String getDeleteFailureReason(IOException e) {
+        String exceptionName = e.getClass().getSimpleName();
+        return switch (exceptionName) {
+            case "NoSuchFileException" -> "文件不存在（可能已被其他进程删除）";
+            case "AccessDeniedException" -> "权限不足（文件被锁定/只读/操作系统权限限制）";
+            case "DirectoryNotEmptyException" -> "目录非空（需先删除目录内所有文件/子目录）";
+            case "FileAlreadyExistsException" -> "文件已存在且无法覆盖（罕见，通常是路径冲突）";
+            case "FileSystemException" -> "文件系统异常（文件被其他进程占用/磁盘错误）";
+            default -> "未知IO错误：" + e.getMessage();
+        };
     }
     /**
      * description: 下载文件
