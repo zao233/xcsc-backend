@@ -8,7 +8,9 @@ import com.atcdi.common.core.domain.entity.SysUser;
 import com.atcdi.common.enums.BusinessType;
 import com.atcdi.common.utils.SecurityUtils;
 import com.atcdi.common.utils.poi.ExcelUtil;
+import com.atcdi.xcsc.domain.FileCollection;
 import com.atcdi.xcsc.domain.FilePathMapping;
+import com.atcdi.xcsc.service.IFileCollectionService;
 import com.atcdi.xcsc.service.IFilePathMappingService;
 import com.atcdi.xcsc.service.ISysFileService;
 import com.atcdi.xcsc.util.CaptureTimeUtil;
@@ -40,6 +42,8 @@ public class FilePathMappingController extends BaseController {
     private ISysFileService sysFileService;
     @Autowired
     private FileInfoExtractor fileInfoExtractor;
+    @Autowired
+    private IFileCollectionService fileCollectionService;
 
     /**
      * 查询文件列表
@@ -61,6 +65,36 @@ public class FilePathMappingController extends BaseController {
     public AjaxResult list(FilePathMapping FilePathMapping) {
         List<FilePathMapping> list = filePathMappingService.selectFilePathMappingList(FilePathMapping);
         return success(list);
+    }
+
+    // 加登录校验 → 收藏是用户专属操作，禁止匿名访问（否则会报“获取不到当前用户”错）
+    @GetMapping("/collect/list")
+    public AjaxResult collectList(FilePathMapping filePathMapping) {
+        // 分步查询：1.查当前用户收藏fileId  2.按fileId查文件详情（带筛选+权限）
+        List<Long> collectFileIds = fileCollectionService.selectCollectFileIdsByCurrentUser();
+        List<FilePathMapping> fileList = filePathMappingService.selectFileListByFileIds(filePathMapping, collectFileIds);
+        return success(fileList);
+    }
+
+    // ========== 收藏/取消/检查（全加隐含的登录校验，禁止匿名） ==========
+    @PostMapping("/collect/{fileId}")
+    public AjaxResult addCollect(@PathVariable Long fileId) {
+        int result = fileCollectionService.addFileCollect(fileId);
+        // 优化：失败提示更具体，和Service层的幂等逻辑对应（用户能明确知道失败原因）
+        return result > 0 ? success("收藏成功") : error("收藏失败，文件已收藏或文件不存在");
+    }
+
+    @DeleteMapping("/collect/{fileId}")
+    public AjaxResult cancelCollect(@PathVariable Long fileId) {
+        int result = fileCollectionService.cancelFileCollectByCurrentUser(fileId);
+        // 优化：失败提示更具体
+        return result > 0 ? success("取消收藏成功") : error("取消收藏失败，文件未收藏或文件不存在");
+    }
+
+    @GetMapping("/collect/check/{fileId}")
+    public AjaxResult checkCollect(@PathVariable Long fileId) {
+        boolean isCollected = fileCollectionService.isFileCollectedByCurrentUser(fileId);
+        return success(isCollected);
     }
 
     /**

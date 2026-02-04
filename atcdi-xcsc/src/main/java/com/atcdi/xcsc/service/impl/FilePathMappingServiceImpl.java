@@ -98,6 +98,17 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
         return filePathMappingList;
     }
 
+    @Override
+    public List<FilePathMapping> selectFileListByFileIds(FilePathMapping filePathMapping, List<Long> fileIds) {
+        if (CollectionUtils.isEmpty(fileIds)) {
+            return List.of();
+        }
+        // 复用你原有核心权限逻辑：获取用户有权限的文件夹BizId列表
+        List<String> authFolderBizIds = getUserAuthFolderBizIds();
+        // 调用Mapper查询（后续给Mapper加这个方法）
+        return filePathMappingMapper.selectFileListByFileIds(filePathMapping, fileIds, authFolderBizIds);
+    }
+
     /*
      * 查询最近 N 天素材文件列表(首页展示）
      */
@@ -106,7 +117,7 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
         LocalDateTime startTimeLdt = LocalDate.now().minusDays(days - 1).atStartOfDay();
         Date startDate = Date.from(startTimeLdt.atZone(ZoneId.systemDefault()).toInstant());
 
-        // 2. 调用公共方法获取权限文件夹BizId列表（精简原有冗余逻辑）
+        // 2. 调用公共方法获取权限文件夹BizId列表
         List<String> authFolderBizIds = getUserAuthFolderBizIds();
         List<FilePathMapping> fileList = new ArrayList<>();
 

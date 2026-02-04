@@ -63,6 +63,57 @@
         where folder_id = #{folderId}
     </select>
 
+    <!-- 按文件ID列表+多条件筛选+权限过滤查文件 -->
+    <select id="selectFileListByFileIds" resultMap="FilePathMappingResult">
+        <include refid="selectFilePathMappingVo"/> f
+        WHERE 1=1
+        <!-- 核心：收藏文件ID列表过滤（分步查询必选条件） -->
+        AND f.id IN
+        <foreach collection="fileIds" item="fileId" open="(" separator="," close=")">
+            #{fileId}
+        </foreach>
+        <!-- 1. 单个文件类型筛选（保留，和/file/list一致） -->
+        <if test="filePathMapping.fileType != null and filePathMapping.fileType != ''">
+            AND f.file_type = #{filePathMapping.fileType}
+        </if>
+        <!-- 2. 文件类型数组筛选（处理前端传的fileTypeList[0]=mp4这类参数，核心解决格式过滤失效） -->
+        <if test="filePathMapping.fileTypeList != null and filePathMapping.fileTypeList.size() > 0">
+            AND f.file_type IN
+            <foreach collection="filePathMapping.fileTypeList" item="type" open="(" separator="," close=")">
+                #{type}
+            </foreach>
+        </if>
+        <!-- 3. 文件名模糊查询 -->
+        <if test="filePathMapping.fileName != null and filePathMapping.fileName != ''">
+            AND f.file_name LIKE CONCAT('%', #{filePathMapping.fileName}, '%')
+        </if>
+        <!-- 4. 创建时间起始过滤 -->
+        <if test="filePathMapping.createStartTime != null and filePathMapping.createStartTime != ''">
+            AND f.create_time &gt;= #{filePathMapping.createStartTime}
+        </if>
+        <!-- 5. 创建时间结束过滤 -->
+        <if test="filePathMapping.createEndTime != null and filePathMapping.createEndTime != ''">
+            AND f.create_time &lt;= #{filePathMapping.createEndTime}
+        </if>
+        <!-- 6. 上传人筛选 -->
+        <if test="filePathMapping.createBy != null and filePathMapping.createBy != ''">
+            AND f.create_by = #{filePathMapping.createBy}
+        </if>
+        <!-- 7. 注解内容模糊查询 -->
+        <if test="filePathMapping.annotationContent != null and filePathMapping.annotationContent != ''">
+            AND f.annotation_content LIKE CONCAT('%', #{filePathMapping.annotationContent}, '%')
+        </if>
+        <!-- 8. 核心：文件夹权限过滤（和所有文件接口权限逻辑统一） -->
+        <if test="authFolderBizIds != null and authFolderBizIds.size() > 0">
+            AND f.folder_id IN
+            <foreach collection="authFolderBizIds" item="bizId" open="(" separator="," close=")">
+                #{bizId}
+            </foreach>
+        </if>
+        <!-- 排序：按文件创建时间倒序（和/file/list接口排序一致） -->
+        ORDER BY f.create_time DESC
+    </select>
+
     <select id="selectFilePathMappingList" parameterType="FilePathMapping" resultMap="FilePathMappingResult">
         <include refid="selectFilePathMappingVo"/>
         <where>

@@ -43,6 +43,16 @@
         </foreach>
     </select>
 
+    <!-- 按用户ID查收藏fileId列表 -->
+    <select id="selectCollectFileIdsByUserId" resultType="java.lang.Long">
+        SELECT file_id FROM file_collection WHERE user_id = #{userId}
+    </select>
+
+    <!-- 查用户收藏文件的数量（幂等判断） -->
+    <select id="selectFileCollectionCount" resultType="java.lang.Integer">
+        SELECT COUNT(1) FROM file_collection WHERE user_id = #{userId} AND file_id = #{fileId}
+    </select>
+
     <insert id="insertFileCollection" parameterType="FileCollection" useGeneratedKeys="true" keyProperty="id">
         insert into file_collection
         <trim prefix="(" suffix=")" suffixOverrides=",">

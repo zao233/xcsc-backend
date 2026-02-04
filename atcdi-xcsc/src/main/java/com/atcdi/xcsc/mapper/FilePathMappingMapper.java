@@ -25,6 +25,13 @@ public interface FilePathMappingMapper {
      */
     public FilePathMapping selectFilePathMappingById(Long id);
 
+    // 按fileId列表+筛选+权限查文件
+    List<FilePathMapping> selectFileListByFileIds(
+            @Param("filePathMapping") FilePathMapping filePathMapping,
+            @Param("fileIds") List<Long> fileIds,
+            @Param("authFolderBizIds") List<String> authFolderBizIds
+    );
+
     /**
      * 查询文件列表
      *
