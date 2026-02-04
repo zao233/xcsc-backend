@@ -56,44 +56,58 @@ public class FolderPathServiceImpl implements IFolderPathService {
 
     @Override
     public List<FolderPath> selectFolderPathList(FolderPath folderPath) {
-        // 若有业务场景升级 优化todo
-        // 目前查询逻辑只根据pid or bizid
-        String id = StringUtils.isEmpty(folderPath.getBizId()) ? folderPath.getPid() : folderPath.getBizId();
+        // 通用查询核心规则：
+        // 1. 必须要有bizId/pid（鉴权核心字段）：显式区分场景、划查询范围、做权限校验；
+        // 2. 根节点(值为0)：先查全量再按角色过滤；子节点：先鉴权再查询；无核心字段直接拦截，所有场景均支持多字段组合查询。
 
-        // 1. 新增：id为null直接返回空，前置非空防护（核心修复1）
-        if (id == null) {
+        // 通用前置1：Domain实体为空，直接返回空（防前端传空，通用防护）
+        if (folderPath == null) {
             return new ArrayList<>();
         }
-        // 2. 获取登录用户，非空防护（避免后续getUser()空指针）
+        // 通用前置2：登录用户校验，未登录/用户空直接返回空（统一鉴权入口，通用防护）
         SysUser loginUser = SecurityUtils.getLoginUser().getUser();
         if (loginUser == null) {
             return new ArrayList<>();
         }
 
-        // 3. 根文件夹(pid="0")：先查询所有，再对结果做权限过滤
-        if ("0".equals(id)) {
-            List<FolderPath> allList = folderPathMapper.selectFolderPathList(folderPath);
-            // 超级管理员/工作室直接返回，普通用户过滤结果
-            FolderRoleEnum userRole = FolderRoleEnum.getUserFolderRole(loginUser);
-            if (FolderRoleEnum.SUPER_ADMIN == userRole || FolderRoleEnum.STUDIO == userRole) {
-                return allList;
-            }
-            // 普通用户过滤：自身deptId=companyId 或 isShare=1（共享文件夹）
-            return allList.stream().filter(folder -> {
-                if (folder == null) return false;
-                boolean companyMatch = Objects.equals(folder.getCompanyId(), loginUser.getDeptId());
-                boolean isShare = Objects.equals(folder.getIsShared(), 1);
-                return companyMatch || isShare;
-            }).collect(Collectors.toList());
-        }
+        // 提取仅有的鉴权核心字段，保留各自语义，显式区分场景（不提前合并todo，合并前要前端完善）
+        String bizId = folderPath.getBizId();
+        String pid = folderPath.getPid();
 
-        // 4. 子文件夹：先验权，有权限才返回（原有逻辑，无任何修改）
-        if (hasFolderAccess(id, loginUser)) {
-            return folderPathMapper.selectFolderPathList(folderPath);
-        } else {
-            // todo 返回错误前端处理
+        // 场景1：无鉴权核心字段（bizId/pid都无）→ 直接拦截，避免全局越权查询（无论是否传其他查询字段，均拦截）
+        if (StringUtils.isEmpty(bizId) && StringUtils.isEmpty(pid)) {
             return new ArrayList<>();
         }
+
+        // 场景2：显式传bizId（非空）→ 以bizId为核心做鉴权/范围控制，其余查询字段由Domain透传SQL（因为是主键，所以无需考虑pid和其他字段）
+        if (StringUtils.isNotEmpty(bizId)) {
+            return hasFolderAccess(bizId, loginUser) ? folderPathMapper.selectFolderPathList(folderPath) : new ArrayList<>();
+        }
+
+        // 场景3：未传bizId，但显式传pid（非空）→ 以pid为核心做鉴权/范围控制，其余查询字段由Domain透传SQL
+        if (StringUtils.isNotEmpty(pid)) {
+            // 子场景3-1：pid=0（根文件夹）→ 先查（SQL带所有查询条件），再按角色做权限过滤
+            if ("0".equals(pid)) {
+                // 透传原始Domain，Mapper/SQL自行处理所有查询字段，Java层不干预
+                List<FolderPath> rootList = folderPathMapper.selectFolderPathList(folderPath);
+                // 超级管理员/工作室：直接返回（SQL查询后的全量结果）
+                FolderRoleEnum userRole = FolderRoleEnum.getUserFolderRole(loginUser);
+                if (FolderRoleEnum.SUPER_ADMIN == userRole || FolderRoleEnum.STUDIO == userRole) {
+                    return rootList;
+                }
+                // 普通用户：权限二次过滤（仅针对权限字段，与查询字段无关，通用过滤逻辑）
+                return rootList.stream()
+                        .filter(Objects::nonNull)
+                        .filter(folder -> Objects.equals(folder.getCompanyId(), loginUser.getDeptId())
+                                || Objects.equals(folder.getIsShared(), 1))
+                        .collect(Collectors.toList());
+            }
+            // 子场景3-2：pid≠0（子文件夹）→ 先以pid鉴权，鉴权通过则透传Domain查询（SQL带所有查询条件）
+            return hasFolderAccess(pid, loginUser) ? folderPathMapper.selectFolderPathList(folderPath) : new ArrayList<>();
+        }
+
+        // 兜底
+        return new ArrayList<>();
     }
 
     @Override
