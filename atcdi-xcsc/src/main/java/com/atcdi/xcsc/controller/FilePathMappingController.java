@@ -177,7 +177,7 @@ public class FilePathMappingController extends BaseController {
 
     @PostMapping
     @Anonymous
-    public AjaxResult add(@RequestBody FilePathMapping FilePathMapping) {
+    public AjaxResult add(@RequestBody FilePathMapping FilePathMapping) throws Exception{
         return toAjax(filePathMappingService.insertFilePathMapping(FilePathMapping));
     }
 
@@ -188,7 +188,7 @@ public class FilePathMappingController extends BaseController {
     @Log(title = "修改文件", businessType = BusinessType.UPDATE)
     @PutMapping
     @Anonymous
-    public AjaxResult edit(@RequestBody FilePathMapping FilePathMapping) {
+    public AjaxResult edit(@RequestBody FilePathMapping FilePathMapping) throws Exception{
         return toAjax(filePathMappingService.updateFilePathMapping(FilePathMapping));
     }
 
@@ -199,7 +199,7 @@ public class FilePathMappingController extends BaseController {
     @Log(title = "删除文件", businessType = BusinessType.DELETE)
     @DeleteMapping("/{ids}")
     @Anonymous
-    public AjaxResult remove(@PathVariable Long[] ids) {
+    public AjaxResult remove(@PathVariable Long[] ids) throws Exception{
 //        List<String> filePath = new ArrayList<>();
         List<String> filePath = filePathMappingService.selectMinioPathMappingByIds(ids);
         boolean minioDeleteSuccess = sysFileService.removeObjects(filePath);
@@ -250,7 +250,7 @@ public class FilePathMappingController extends BaseController {
                                   @RequestParam("eventTimes") String[] eventTimes,
                                   @RequestParam("folderId") String folderId,
                                   @RequestParam("folderPath") String folderPath
-    ) {
+    ) throws  Exception{
         if (files.length != eventTimes.length) {
             throw new RuntimeException("文件数量和创建时间不一致");
         }
