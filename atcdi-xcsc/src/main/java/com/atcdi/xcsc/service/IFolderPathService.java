@@ -43,7 +43,7 @@ public interface IFolderPathService {
      * @param folderPath 文件夹对象
      * @return 受影响行数
      */
-    int insertFolderPath(FolderPath folderPath);
+    int insertFolderPath(FolderPath folderPath) throws Exception;
 
     /**
      * 修改文件夹
@@ -51,7 +51,7 @@ public interface IFolderPathService {
      * @param folderPath 文件夹对象
      * @return 受影响行数
      */
-    int updateFolderPath(FolderPath folderPath);
+    int updateFolderPath(FolderPath folderPath) throws Exception;
 
     /**
      * 删除文件夹信息（根据ID）
@@ -59,7 +59,7 @@ public interface IFolderPathService {
      * @param id 文件夹主键
      * @return 受影响行数
      */
-    int deleteFolderPathById(Long id);
+    int deleteFolderPathById(Long id) throws Exception;
 
     /**
      * 批量删除文件夹（根据bizId集合）
@@ -67,7 +67,7 @@ public interface IFolderPathService {
      * @param bizIds 文件夹bizId数组
      * @return 受影响行数
      */
-    int deleteFolderPathByBizIds(String[] bizIds);
+    int deleteFolderPathByBizIds(String[] bizIds) throws Exception;
 
     // ==================== 新增字段相关查询 ====================
 

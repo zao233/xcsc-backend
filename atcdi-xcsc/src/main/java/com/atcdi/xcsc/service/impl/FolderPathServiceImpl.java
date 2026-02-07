@@ -11,17 +11,17 @@ import com.atcdi.xcsc.mapper.FilePathMappingMapper;
 import com.atcdi.xcsc.mapper.FolderPathMapper;
 import com.atcdi.xcsc.service.IFolderPathService;
 import com.atcdi.xcsc.service.ISysFileService;
-import jakarta.annotation.Resource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-import static com.atcdi.xcsc.FolderRoleEnum.getUserFolderRole;
+import static com.atcdi.framework.datasource.DynamicDataSourceContextHolder.log;
 
 /**
  * 文件夹Service业务层处理
@@ -34,9 +34,6 @@ public class FolderPathServiceImpl implements IFolderPathService {
 
     @Autowired
     private FolderPathMapper folderPathMapper;
-
-//    @Resource
-//    private  IFolderPathService folderPathService;
 
     @Autowired
     private FilePathMappingMapper filePathMappingMapper;
@@ -111,13 +108,34 @@ public class FolderPathServiceImpl implements IFolderPathService {
     }
 
     @Override
-    public int insertFolderPath(FolderPath folderPath) {
+    public int insertFolderPath(FolderPath folderPath) throws Exception {
+        String username = SecurityUtils.getUsername();
+        // 1. 基础参数校验
         if (StringUtils.isBlank(folderPath.getFilePath())) {
             throw new RuntimeException("文件路径不能为空！");
         }
+        // 2. 校验父文件夹操作权限（新增文件夹必须在有权限的父文件夹下）
+        String pid = folderPath.getPid();
+        if (!hasFolderOperatePermission(pid)) {
+            log.warn("用户[{}]无父文件夹[{}]的新增文件夹权限，拒绝新增", username, pid);
+            throw new Exception("当前文件夹下，您无操作权限");
+        }
+        // 3. 设置默认值和主键
         String uuid = IdUtils.simpleUUID();
         folderPath.setBizId(uuid);
         folderPath.setCreateTime(DateUtils.getNowDate());
+        folderPath.setCreateBy(username); // 补充创建人
+        // 获取父文件夹信息，确定当前文件夹的归属单位(不采用当前用户信息，防止管理员进来创建文件夹，文件夹归属就乱套了）
+        if ("0".equals(pid)) {
+            log.error("用户[{}]尝试新增板块文件夹，拒绝新增", username, pid);
+            throw new Exception("不支持创建板块文件夹，请联系管理员");
+        }
+        FolderPath parentFolder = selectFolderPathByBizId(pid);
+        if (parentFolder.getCompanyId() == null) {
+            log.error("父文件夹[{}]未配置归属单位，无法新增子文件夹", pid);
+            throw new Exception("父文件夹归属单位异常，无法创建子文件夹");
+        }
+        folderPath.setCompanyId(parentFolder.getCompanyId());
 
         // 默认继承权限，如果没有指定
         if (folderPath.getInheritPerm() == null) {
@@ -128,14 +146,36 @@ public class FolderPathServiceImpl implements IFolderPathService {
     }
 
     @Override
-    public int updateFolderPath(FolderPath folderPath) {
+    public int updateFolderPath(FolderPath folderPath) throws Exception {
+        String username = SecurityUtils.getUsername();
+        // 1. 校验当前文件夹操作权限
+        String bizId = folderPath.getBizId();
+        if (!hasFolderOperatePermission(bizId)) {
+            log.warn("用户[{}]无文件夹[{}]的修改权限，拒绝修改", username, bizId);
+            throw new Exception("当前文件夹下，您无操作权限");
+        }
+        // 2. 设置更新信息
         folderPath.setUpdateTime(DateUtils.getNowDate());
+        folderPath.setUpdateBy(username); // 补充更新人
         return folderPathMapper.updateFolderPath(folderPath);
     }
 
     @Override
     @Transactional
-    public int deleteFolderPathByBizIds(String[] bizIds) {
+    public int deleteFolderPathByBizIds(String[] bizIds) throws Exception {
+        String username = SecurityUtils.getUsername();
+        // 1. 空值校验
+        if (bizIds == null || bizIds.length == 0) {
+            return 0;
+        }
+        // 2. 校验所有文件夹的操作权限
+        boolean hasNoOperatePerm = Arrays.stream(bizIds)
+                .anyMatch(bizId -> !hasFolderOperatePermission(bizId));
+        if (hasNoOperatePerm) {
+            log.warn("用户[{}]无部分文件夹的删除权限，拒绝批量删除", username);
+            throw new Exception("当前文件夹下，您无操作权限");
+        }
+        // 3. 执行删除逻辑
         // 删除 Minio 文件
         List<String> removePath = filePathMappingMapper.selectMinioPathMappingByFolderIds(bizIds);
         iSysFileService.removeObjects(removePath);
@@ -147,6 +187,23 @@ public class FolderPathServiceImpl implements IFolderPathService {
 
     @Override
     public int deleteFolderPathById(Long id) {
+        String username = SecurityUtils.getUsername();
+        // 1. 空值校验
+        if (id == null || id <= 0) {
+            return 0;
+        }
+        // 2. 通过id查询文件夹bizId
+        FolderPath folder = folderPathMapper.selectFolderPathById(id);
+        if (folder == null || StringUtils.isEmpty(folder.getBizId())) {
+            log.warn("用户[{}]尝试删除不存在的文件夹[{}]，拒绝删除", username, id);
+            return 0;
+        }
+        // 3. 校验操作权限
+        if (!hasFolderOperatePermission(folder.getBizId())) {
+            log.warn("用户[{}]无文件夹[{}]的删除权限，拒绝删除", username, folder.getBizId());
+            return 0;
+        }
+        // 4. 执行删除
         return folderPathMapper.deleteFolderPathById(id);
     }
 
@@ -188,8 +245,13 @@ public class FolderPathServiceImpl implements IFolderPathService {
         return folderPathMapper.selectFolderPathList(query);
     }
 
+    // ==================== 权限控制核心方法 ====================
+
+    /**
+     * 判断用户对指定文件夹是否有**查看权限**
+     */
     @Override
-    public boolean hasFolderAccess(String folderId, SysUser user){
+    public boolean hasFolderAccess(String folderId, SysUser user) {
         //  超级管理员和工作室拥有所有文件夹权限
         FolderRoleEnum userRole = FolderRoleEnum.getUserFolderRole(user);
         if (userRole == FolderRoleEnum.SUPER_ADMIN || userRole == FolderRoleEnum.STUDIO) {
@@ -204,9 +266,49 @@ public class FolderPathServiceImpl implements IFolderPathService {
         if (folder == null) {
             return false;
         }
-        // 文件夹是共享的（isShared=1）
+        // 文件夹是共享的（isShared=1）或所属公司匹配
         boolean companyMatch = Objects.equals(folder.getCompanyId(), user.getDeptId());
         boolean isShareFolder = Objects.equals(folder.getIsShared(), 1);
         return companyMatch || isShareFolder;
+    }
+
+    /**
+     * 判断用户对指定文件夹是否有**操作权限**（新增/修改/删除）
+     * 核心规则：仅超级管理员/STUDIO 或 文件夹所属公司用户 有操作权限（共享文件夹仅可查看，不可操作）
+     */
+    private boolean hasFolderOperatePermission(String folderBizId) {
+        try {
+            // 1. 空文件夹ID直接无权限
+            if (StringUtils.isEmpty(folderBizId)) {
+                // 根文件夹（pid=0）特殊处理：超级管理员/STUDIO 可操作，普通用户不可直接新增根文件夹
+                if ("0".equals(folderBizId)) {
+                    SysUser user = SecurityUtils.getLoginUser().getUser();
+                    FolderRoleEnum userRole = FolderRoleEnum.getUserFolderRole(user);
+                    return userRole == FolderRoleEnum.SUPER_ADMIN || userRole == FolderRoleEnum.STUDIO;
+                }
+                return false;
+            }
+            // 2. 获取当前登录用户
+            SysUser user = SecurityUtils.getLoginUser().getUser();
+            if (user == null) {
+                return false;
+            }
+            // 3. 超级管理员/STUDIO 拥有所有操作权限
+            FolderRoleEnum userRole = FolderRoleEnum.getUserFolderRole(user);
+            if (userRole == FolderRoleEnum.SUPER_ADMIN || userRole == FolderRoleEnum.STUDIO) {
+                return true;
+            }
+            // 4. 查询文件夹详情
+            FolderPath folder = selectFolderPathByBizId(folderBizId);
+            if (folder == null) {
+                log.warn("文件夹[{}]不存在，无操作权限", folderBizId);
+                return false;
+            }
+            // 5. 普通用户：仅文件夹所属公司ID等于用户部门ID时，才有操作权限（共享文件夹不可操作）
+            return Objects.equals(folder.getCompanyId(), user.getDeptId());
+        } catch (Exception e) {
+            log.error("判断文件夹[{}]操作权限失败", folderBizId, e);
+            return false;
+        }
     }
 }

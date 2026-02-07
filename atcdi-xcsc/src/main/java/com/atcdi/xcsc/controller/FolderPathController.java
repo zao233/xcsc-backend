@@ -69,7 +69,7 @@ public class FolderPathController extends BaseController {
     @Log(title = "新增文件夹", businessType = BusinessType.INSERT)
     @PostMapping
     @Anonymous
-    public AjaxResult add(@RequestBody FolderPath folderPath) {
+    public AjaxResult add(@RequestBody FolderPath folderPath) throws Exception{
         return toAjax(iFolderPathService.insertFolderPath(folderPath));
     }
 
@@ -80,7 +80,7 @@ public class FolderPathController extends BaseController {
     @Log(title = "修改文件夹", businessType = BusinessType.UPDATE)
     @PutMapping
     @Anonymous
-    public AjaxResult edit(@RequestBody FolderPath folderPath) {
+    public AjaxResult edit(@RequestBody FolderPath folderPath) throws Exception{
         return toAjax(iFolderPathService.updateFolderPath(folderPath));
     }
 
@@ -91,7 +91,7 @@ public class FolderPathController extends BaseController {
     @Log(title = "删除文件夹", businessType = BusinessType.DELETE)
     @DeleteMapping("/{bizIds}")
     @Anonymous
-    public AjaxResult remove(@PathVariable String[] bizIds) {
+    public AjaxResult remove(@PathVariable String[] bizIds) throws Exception{
         return toAjax(iFolderPathService.deleteFolderPathByBizIds(bizIds));
     }
 }
