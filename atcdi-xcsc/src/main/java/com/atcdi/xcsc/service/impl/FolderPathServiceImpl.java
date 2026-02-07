@@ -137,6 +137,8 @@ public class FolderPathServiceImpl implements IFolderPathService {
         }
         folderPath.setCompanyId(parentFolder.getCompanyId());
 
+        folderPath.setIsShared(parentFolder.getIsShared());
+
         // 默认继承权限，如果没有指定
         if (folderPath.getInheritPerm() == null) {
             folderPath.setInheritPerm(1);
