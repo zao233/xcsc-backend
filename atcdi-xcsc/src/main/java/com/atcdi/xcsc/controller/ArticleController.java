@@ -206,11 +206,12 @@ public class ArticleController extends BaseController
 //    @PreAuthorize("@ss.hasPermi('system:article:add')")
     @Log(title = "稿件", businessType = BusinessType.INSERT)
     @PostMapping
-    public AjaxResult add(@RequestParam("file") MultipartFile file,
+    public AjaxResult add(@RequestParam(value = "file", required = false) MultipartFile file,//栏花
                           @RequestParam("title") String title,     // 文章标题
-                          @RequestParam("authorName") String authorName, // 作者姓名
-                          @RequestParam("content") String content,
-                          @RequestParam("attachment") MultipartFile attachment)   // 文章内容
+                          @RequestParam(value = "authorName", required = false) String authorName, // 作者姓名
+                          @RequestParam("content") String content,//正文
+                          @RequestParam(value = "attachment", required = false) MultipartFile attachment, // 附件
+                          @RequestParam(value = "reviewer", required = false) String approver)  // 审批人
     {
 
         LoginUser loginUser = getLoginUser();
@@ -219,6 +220,7 @@ public class ArticleController extends BaseController
         article.setTitle(title);
         article.setAuthorName(authorName);
         article.setContent(content);
+        article.setApprover(approver);
         article.setCreateBy(loginUser.getUsername());
 
         String columnOrnamentUrl = sysFileService.upload(file, "column-ornament", "article-image");

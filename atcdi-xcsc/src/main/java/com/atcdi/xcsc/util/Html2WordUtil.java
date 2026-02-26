@@ -22,11 +22,16 @@ import java.util.regex.Pattern;
 public class Html2WordUtil {
 
     // 正则表达式匹配style中的属性值
-    private static final Pattern PATTERN_TEXT_INDENT = Pattern.compile("text-indent\\s*:\\s*(\\d+(?:\\.\\d+)?)\\s*pt");
+//    private static final Pattern PATTERN_TEXT_INDENT = Pattern.compile("text-indent\\s*:\\s*(\\d+(?:\\.\\d+)?)\\s*pt");
     private static final Pattern PATTERN_FONT_SIZE = Pattern.compile("font-size\\s*:\\s*(\\d+(?:\\.\\d+)?)\\s*px");
     private static final Pattern PATTERN_FONT_FAMILY = Pattern.compile("font-family\\s*:\\s*['\"]?([^;'\"]+)['\"]?");
     private static final Pattern PATTERN_TEXT_ALIGN = Pattern.compile("text-align\\s*:\\s*([^;]+)");
-
+    // 新增：支持匹配 em/pt 两种单位的首行缩进（如 2em、10pt）
+    private static final Pattern PATTERN_TEXT_INDENT = Pattern.compile("text-indent:\\s*([0-9.]+)(em|pt)");
+    // Word中 1em ≈ 12pt（常规字体大小下的通用换算，可根据实际字体调整）
+    private static final float EM_TO_PT = 12f;
+    // 1pt = 20 Twip（Word的缩进最小单位）
+    private static final float PT_TO_TWIP = 20f;
     /**
      * 核心方法1：HTML转Word字节数组 【SpringBoot项目优先使用】
      * 无文件落地，直接返回前端下载，效率最高，无临时文件垃圾
@@ -175,19 +180,30 @@ public class Html2WordUtil {
      * 解析段落样式：text-align（对齐）、text-indent（首行缩进）
      */
     private static void parseParagraphStyle(XWPFParagraph paragraph, Element ele) {
-        String style = ele.attr("style").toLowerCase();
+        String style = ele.attr("style") == null ? "" : ele.attr("style").toLowerCase();
 
-        // 1. 解析对齐方式
+        // 1. 解析对齐方式（新增对justify的处理）
         ParagraphAlignment alignment = getParagraphAlignment(ele);
         paragraph.setAlignment(alignment);
 
-        // 2. 解析首行缩进（text-indent）
+        // 2. 解析首行缩进（支持em/pt两种单位）
         Matcher matcher = PATTERN_TEXT_INDENT.matcher(style);
         if (matcher.find()) {
             try {
-                float indentPt = Float.parseFloat(matcher.group(1));
-                // Word中首行缩进单位是Twip（1pt = 20 Twip）
-                int indentTwip = (int) (indentPt * 20);
+                // 提取数值和单位（如 2 + em，10 + pt）
+                float indentValue = Float.parseFloat(matcher.group(1));
+                String unit = matcher.group(2);
+
+                float indentPt;
+                // 区分单位：em转pt，pt直接使用
+                if ("em".equals(unit)) {
+                    indentPt = indentValue * EM_TO_PT;
+                } else { // pt
+                    indentPt = indentValue;
+                }
+
+                // 转换为Word的Twip单位
+                int indentTwip = (int) (indentPt * PT_TO_TWIP);
                 paragraph.setIndentationFirstLine(indentTwip);
             } catch (NumberFormatException e) {
                 // 解析失败使用默认值
@@ -195,6 +211,8 @@ public class Html2WordUtil {
             }
         }
     }
+
+
 
     /**
      * 解析行内样式：font-size、font-family
@@ -355,28 +373,53 @@ public class Html2WordUtil {
     /**
      * 获取段落对齐方式
      */
+//    private static ParagraphAlignment getParagraphAlignment(Element ele) {
+//        String style = ele.attr("style").toLowerCase();
+//        String className = ele.attr("class").toLowerCase();
+//
+//        Matcher alignMatcher = PATTERN_TEXT_ALIGN.matcher(style);
+//        if (alignMatcher.find()) {
+//            String align = alignMatcher.group(1).trim();
+//            if ("center".equals(align)) {
+//                return ParagraphAlignment.CENTER;
+//            } else if ("right".equals(align)) {
+//                return ParagraphAlignment.RIGHT;
+//            } else if ("left".equals(align)) {
+//                return ParagraphAlignment.LEFT;
+//            }
+//        }
+//
+//        if (className.contains("text-center") || className.contains("center")) {
+//            return ParagraphAlignment.CENTER;
+//        } else if (className.contains("text-right") || className.contains("right")) {
+//            return ParagraphAlignment.RIGHT;
+//        } else {
+//            return ParagraphAlignment.LEFT;
+//        }
+//    }
     private static ParagraphAlignment getParagraphAlignment(Element ele) {
-        String style = ele.attr("style").toLowerCase();
-        String className = ele.attr("class").toLowerCase();
-
-        Matcher alignMatcher = PATTERN_TEXT_ALIGN.matcher(style);
-        if (alignMatcher.find()) {
-            String align = alignMatcher.group(1).trim();
-            if ("center".equals(align)) {
-                return ParagraphAlignment.CENTER;
-            } else if ("right".equals(align)) {
-                return ParagraphAlignment.RIGHT;
-            } else if ("left".equals(align)) {
-                return ParagraphAlignment.LEFT;
+        // 从style或单独的align属性获取对齐方式
+        String align = ele.attr("align") == null ? "" : ele.attr("align").toLowerCase();
+        if (align.isEmpty() && ele.hasAttr("style")) {
+            String style = ele.attr("style").toLowerCase();
+            Matcher alignMatcher = Pattern.compile("text-align:\\s*([a-z]+)").matcher(style);
+            if (alignMatcher.find()) {
+                align = alignMatcher.group(1);
             }
         }
 
-        if (className.contains("text-center") || className.contains("center")) {
-            return ParagraphAlignment.CENTER;
-        } else if (className.contains("text-right") || className.contains("right")) {
-            return ParagraphAlignment.RIGHT;
-        } else {
-            return ParagraphAlignment.LEFT;
+        // 匹配所有对齐方式，新增justify
+        switch (align) {
+            case "left":
+                return ParagraphAlignment.LEFT;
+            case "center":
+                return ParagraphAlignment.CENTER;
+            case "right":
+                return ParagraphAlignment.RIGHT;
+            case "justify": // 两端对齐
+                return ParagraphAlignment.BOTH;
+            default:
+                return ParagraphAlignment.LEFT; // 默认左对齐
         }
     }
 
@@ -526,7 +569,7 @@ public class Html2WordUtil {
                 // 设置栏花文字样式
                 lanhuaRun.setFontFamily("方正黑体_GBK");
                 lanhuaRun.setFontSize(16);
-                lanhuaRun.setText("栏花：");
+                lanhuaRun.setText("封面图：");
                 // 插入栏花图片（尺寸：宽117px 高55px）
                 insertNetImageToRun(lanhuaRun, columnOrnamentUrl, 117, 55);
                 // 设置栏花段落间距
