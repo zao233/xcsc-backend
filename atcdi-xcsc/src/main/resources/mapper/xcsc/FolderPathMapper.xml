@@ -4,37 +4,69 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.atcdi.xcsc.mapper.FolderPathMapper">
 
-    <resultMap type="FolderPath" id="FolderPathResult">
-        <result property="id" column="id"/>
+    <!-- 结果映射，包含新增字段 -->
+    <resultMap type="com.atcdi.xcsc.domain.FolderPath" id="FolderPathResult">
+        <id property="id" column="id"/>
         <result property="bizId" column="biz_id"/>
         <result property="pid" column="pid"/>
         <result property="filePath" column="file_path"/>
         <result property="createBy" column="create_by"/>
         <result property="createTime" column="create_time"/>
+        <!-- 新增字段 -->
+        <result property="folderName" column="folder_name"/>
+        <result property="folderLevel" column="folder_level"/>
+        <result property="companyId" column="company_id"/>
+        <result property="isPermissionRoot" column="is_permission_root"/>
+        <result property="isShared" column="is_shared"/>
+        <result property="inheritPerm" column="inherit_perm"/>
     </resultMap>
 
+    <!-- 基础查询 SQL -->
     <sql id="selectFolderPathVo">
-        select id, biz_id, pid, file_path, create_by, create_time
+        select id, biz_id, pid, file_path, create_by, create_time,
+               folder_name, folder_level, company_id, is_permission_root, is_shared, inherit_perm
         from folder_path
     </sql>
 
-    <select id="selectFolderPathList" parameterType="FolderPath" resultMap="FolderPathResult">
+    <!-- 查询列表 -->
+    <select id="selectFolderPathList" parameterType="com.atcdi.xcsc.domain.FolderPath" resultMap="FolderPathResult">
         <include refid="selectFolderPathVo"/>
         <where>
             <if test="filePath != null  and filePath != ''">and file_path = #{filePath}</if>
-            <if test="id != null  and id != ''">and id = #{id}</if>
+            <if test="id != null">and id = #{id}</if>
             <if test="pid != null  and pid != ''">and pid = #{pid}</if>
             <if test="bizId != null  and bizId != ''">and biz_id = #{bizId}</if>
-            <if test="createBy != null ">and create_by = #{createBy}</if>
+            <if test="createBy != null  and createBy != ''">and create_by = #{createBy}</if>
+            <if test="folderName != null  and folderName != ''">and folder_name = #{folderName}</if>
+            <if test="folderLevel != null">and folder_level = #{folderLevel}</if>
+            <if test="companyId != null">and company_id = #{companyId}</if>
+            <if test="isPermissionRoot != null">and is_permission_root = #{isPermissionRoot}</if>
+            <if test="isShared != null">and is_shared = #{isShared}</if>
+            <if test="inheritPerm != null">and inherit_perm = #{inheritPerm}</if>
         </where>
     </select>
 
+    <!-- 根据ID查询 -->
     <select id="selectFolderPathById" parameterType="Long" resultMap="FolderPathResult">
         <include refid="selectFolderPathVo"/>
         where id = #{id}
     </select>
 
-    <insert id="insertFolderPath" parameterType="FolderPath" useGeneratedKeys="true" keyProperty="id">
+    <!-- 根据ID查询 -->
+    <select id="selectFolderPathByBizId" parameterType="String" resultMap="FolderPathResult">
+        <include refid="selectFolderPathVo"/>
+        where biz_id = #{bizId}
+    </select>
+
+    <!-- 根据公司/部门id查询 -->
+    <select id="selectFolderBizIdListByCompanyId" resultType="java.lang.String">
+        SELECT fd.biz_id
+        FROM folder_path fd
+        WHERE fd.company_id = #{companyId}
+    </select>
+
+    <!-- 新增文件夹 -->
+    <insert id="insertFolderPath" parameterType="com.atcdi.xcsc.domain.FolderPath" useGeneratedKeys="true" keyProperty="id">
         insert into folder_path
         <trim prefix="(" suffix=")" suffixOverrides=",">
             <if test="filePath != null and filePath != ''">file_path,</if>
@@ -42,6 +74,12 @@
             <if test="bizId != null and bizId != ''">biz_id,</if>
             <if test="createBy != null and createBy != ''">create_by,</if>
             <if test="createTime != null">create_time,</if>
+            <if test="folderName != null and folderName != ''">folder_name,</if>
+            <if test="folderLevel != null">folder_level,</if>
+            <if test="companyId != null">company_id,</if>
+            <if test="isPermissionRoot != null">is_permission_root,</if>
+            <if test="isShared != null">is_shared,</if>
+            <if test="inheritPerm != null">inherit_perm,</if>
         </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="filePath != null and filePath != ''">#{filePath},</if>
@@ -49,10 +87,17 @@
             <if test="bizId != null and bizId != ''">#{bizId},</if>
             <if test="createBy != null and createBy != ''">#{createBy},</if>
             <if test="createTime != null">#{createTime},</if>
+            <if test="folderName != null and folderName != ''">#{folderName},</if>
+            <if test="folderLevel != null">#{folderLevel},</if>
+            <if test="companyId != null">#{companyId},</if>
+            <if test="isPermissionRoot != null">#{isPermissionRoot},</if>
+            <if test="isShared != null">#{isShared},</if>
+            <if test="inheritPerm != null">#{inheritPerm},</if>
         </trim>
     </insert>
 
-    <update id="updateFolderPath" parameterType="FolderPath">
+    <!-- 更新文件夹 -->
+    <update id="updateFolderPath" parameterType="com.atcdi.xcsc.domain.FolderPath">
         update folder_path
         <trim prefix="SET" suffixOverrides=",">
             <if test="filePath != null and filePath != ''">file_path = #{filePath},</if>
@@ -60,20 +105,61 @@
             <if test="bizId != null and bizId != ''">biz_id = #{bizId},</if>
             <if test="createBy != null and createBy != ''">create_by = #{createBy},</if>
             <if test="createTime != null">create_time = #{createTime},</if>
+            <if test="folderName != null and folderName != ''">folder_name = #{folderName},</if>
+            <if test="folderLevel != null">folder_level = #{folderLevel},</if>
+            <if test="companyId != null">company_id = #{companyId},</if>
+            <if test="isPermissionRoot != null">is_permission_root = #{isPermissionRoot},</if>
+            <if test="isShared != null">is_shared = #{isShared},</if>
+            <if test="inheritPerm != null">inherit_perm = #{inheritPerm},</if>
         </trim>
         where id = #{id}
     </update>
 
+    <!-- 根据ID删除 -->
     <delete id="deleteFolderPathById" parameterType="Long">
-        delete
-        from folder_path
+        delete from folder_path
         where id = #{id}
     </delete>
 
+    <!-- 批量删除 -->
     <delete id="deleteFolderPathByIds" parameterType="String">
-        delete from folder_path where biz_id in
+        delete from folder_path
+        where biz_id in
         <foreach item="id" collection="array" open="(" separator="," close=")">
             #{id}
         </foreach>
     </delete>
+
+    <!-- ==================== 新增字段相关查询方法 ==================== -->
+
+    <!-- 根据公司ID查询一级文件夹 -->
+    <select id="selectFolderPathByCompanyId" parameterType="Long" resultMap="FolderPathResult">
+        select * from folder_path
+        where company_id = #{companyId} and folder_level = 1
+    </select>
+
+    <!-- 查询权限根文件夹 -->
+    <select id="selectPermissionRootFolders" parameterType="Integer" resultMap="FolderPathResult">
+        select * from folder_path
+        where is_permission_root = #{isPermissionRoot}
+    </select>
+
+    <!-- 查询共享文件夹 -->
+    <select id="selectSharedFolders" parameterType="Integer" resultMap="FolderPathResult">
+        select * from folder_path
+        where is_shared = #{isShared}
+    </select>
+
+    <!-- 根据层级查询文件夹 -->
+    <select id="selectFolderByLevel" parameterType="Integer" resultMap="FolderPathResult">
+        select * from folder_path
+        where folder_level = #{folderLevel}
+    </select>
+
+    <!-- 根据父ID查询子文件夹 -->
+    <select id="selectChildFoldersByPid" parameterType="String" resultMap="FolderPathResult">
+        select * from folder_path
+        where pid = #{pid}
+    </select>
+
 </mapper>

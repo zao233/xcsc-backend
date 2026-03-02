@@ -4,7 +4,10 @@ import com.atcdi.xcsc.domain.FilePathMapping;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.time.LocalDate;
+import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 文件Mapper接口
@@ -22,6 +25,13 @@ public interface FilePathMappingMapper {
      */
     public FilePathMapping selectFilePathMappingById(Long id);
 
+    // 按fileId列表+筛选+权限查文件
+    List<FilePathMapping> selectFileListByFileIds(
+            @Param("filePathMapping") FilePathMapping filePathMapping,
+            @Param("fileIds") List<Long> fileIds,
+            @Param("authFolderBizIds") List<String> authFolderBizIds
+    );
+
     /**
      * 查询文件列表
      *
@@ -29,6 +39,11 @@ public interface FilePathMappingMapper {
      * @return 文件集合
      */
     public List<FilePathMapping> selectFilePathMappingList(FilePathMapping filePathMapping);
+
+    /**
+     * 查询文件总数（同 selectFilePathMappingList 的动态条件与权限过滤）
+     */
+    long countFilePathMapping(FilePathMapping filePathMapping);
 
     public List<FilePathMapping> selectFilePathMappingWithOutAnnotation(FilePathMapping FilePathMapping);
 
@@ -79,4 +94,20 @@ public interface FilePathMappingMapper {
     List<String> selectMinioPathMappingByIds(Long[] ids);
 
     List<FilePathMapping> selectFilePathMappingByIds(Long[] idList);
+
+    /*
+    * 首页按照时间查询文件列表
+     */
+    List<FilePathMapping> selectIndexFileList(
+            @Param("companyId") Long companyId,
+            @Param("startTime") Date startTime
+    );
+
+    /**
+     * 按文件夹biz_id列表+时间，查询首页文件（仅操作file_path_mapping表）
+     * @return 符合条件的文件列表
+     */
+    List<FilePathMapping> selectIndexFileByFolderIds(List<String> folderBizIds);
+
+    List<FilePathMapping> selectFilePathMappingListByFolderId(String folderId);
 }

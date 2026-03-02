@@ -58,6 +58,62 @@
         from file_path_mapping
     </sql>
 
+    <select id="selectFilePathMappingListByFolderId" parameterType="String" resultMap="FilePathMappingResult">
+        <include refid="selectFilePathMappingVo"/>
+        where folder_id = #{folderId}
+    </select>
+
+    <!-- 按文件ID列表+多条件筛选+权限过滤查文件 -->
+    <select id="selectFileListByFileIds" resultMap="FilePathMappingResult">
+        <include refid="selectFilePathMappingVo"/> f
+        WHERE 1=1
+        <!-- 核心：收藏文件ID列表过滤（分步查询必选条件） -->
+        AND f.id IN
+        <foreach collection="fileIds" item="fileId" open="(" separator="," close=")">
+            #{fileId}
+        </foreach>
+        <!-- 1. 单个文件类型筛选（保留，和/file/list一致） -->
+        <if test="filePathMapping.fileType != null and filePathMapping.fileType != ''">
+            AND f.file_type = #{filePathMapping.fileType}
+        </if>
+        <!-- 2. 文件类型数组筛选（处理前端传的fileTypeList[0]=mp4这类参数，核心解决格式过滤失效） -->
+        <if test="filePathMapping.fileTypeList != null and filePathMapping.fileTypeList.size() > 0">
+            AND f.file_type IN
+            <foreach collection="filePathMapping.fileTypeList" item="type" open="(" separator="," close=")">
+                #{type}
+            </foreach>
+        </if>
+        <!-- 3. 文件名模糊查询 -->
+        <if test="filePathMapping.fileName != null and filePathMapping.fileName != ''">
+            AND f.file_name LIKE CONCAT('%', #{filePathMapping.fileName}, '%')
+        </if>
+        <!-- 4. 创建时间起始过滤 -->
+        <if test="filePathMapping.createStartTime != null and filePathMapping.createStartTime != ''">
+            AND f.create_time &gt;= #{filePathMapping.createStartTime}
+        </if>
+        <!-- 5. 创建时间结束过滤 -->
+        <if test="filePathMapping.createEndTime != null and filePathMapping.createEndTime != ''">
+            AND f.create_time &lt;= #{filePathMapping.createEndTime}
+        </if>
+        <!-- 6. 上传人筛选 -->
+        <if test="filePathMapping.createBy != null and filePathMapping.createBy != ''">
+            AND f.create_by = #{filePathMapping.createBy}
+        </if>
+        <!-- 7. 注解内容模糊查询 -->
+        <if test="filePathMapping.annotationContent != null and filePathMapping.annotationContent != ''">
+            AND f.annotation_content LIKE CONCAT('%', #{filePathMapping.annotationContent}, '%')
+        </if>
+        <!-- 8. 核心：文件夹权限过滤（和所有文件接口权限逻辑统一） -->
+        <if test="authFolderBizIds != null and authFolderBizIds.size() > 0">
+            AND f.folder_id IN
+            <foreach collection="authFolderBizIds" item="bizId" open="(" separator="," close=")">
+                #{bizId}
+            </foreach>
+        </if>
+        <!-- 排序：按文件创建时间倒序（和/file/list接口排序一致） -->
+        ORDER BY f.create_time DESC
+    </select>
+
     <select id="selectFilePathMappingList" parameterType="FilePathMapping" resultMap="FilePathMappingResult">
         <include refid="selectFilePathMappingVo"/>
         <where>
@@ -97,6 +153,62 @@
                 OR annotation_content LIKE CONCAT('%', #{keyWords}, '%')
                 OR supplement_annotation LIKE CONCAT('%', #{keyWords}, '%')
             )</if>
+            <!-- 权限控制过滤（仅当authFolderBizIds非空时生效） -->
+            <if test="authFolderBizIds != null and authFolderBizIds.size() > 0">
+                AND folder_id IN
+                <foreach collection="authFolderBizIds" item="bizId" open="(" separator="," close=")">
+                    #{bizId}
+                </foreach>
+            </if>
+        </where>
+    </select>
+
+    <select id="countFilePathMapping" parameterType="FilePathMapping" resultType="long">
+        SELECT COUNT(1)
+        FROM file_path_mapping
+        <where>
+            <if test="folderId != null  and folderId != ''">and folder_id = #{folderId}</if>
+            <if test="id != null  and id != ''">and id = #{id}</if>
+            <if test="minioPath != null  and minioPath != ''">and minio_path = #{minioPath}</if>
+            <if test="coverPath != null  and coverPath != ''">and cover_path = #{coverPath}</if>
+            <if test="localPath != null  and localPath != ''">and local_path LIKE CONCAT(#{localPath}, '%')</if>
+            <if test="annotationStatus != null  and annotationStatus != ''">and annotation_status = #{annotationStatus}</if>
+            <if test="fileName != null and fileName != ''">and file_name like concat('%', #{fileName}, '%')</if>
+            <if test="createBy != null ">and create_by = #{createBy}</if>
+            <if test="updateBy != null ">and update_by = #{updateBy}</if>
+            <if test="timeInfo != null">and time_info = #{timeInfo}</if>
+            <if test="locationInfo != null and locationInfo != ''">and location_info like concat('%', #{locationInfo}, '%')</if>
+            <if test="personNames != null and personNames != ''">and person_names like concat('%', #{personNames}, '%')</if>
+            <if test="buildingNames != null and buildingNames != ''">and building_names like concat('%', #{buildingNames}, '%')</if>
+            <if test="annotationContent != null and annotationContent != ''">and annotation_content like concat('%', #{annotationContent}, '%')</if>
+            <if test="eventInfo != null and eventInfo != ''">and event_info like concat('%', #{eventInfo}, '%')</if>
+            <if test="relatedThemes != null and relatedThemes != ''">and related_themes like concat('%', #{relatedThemes}, '%')</if>
+            <if test="supplementAnnotation != null and supplementAnnotation != ''">and supplement_annotation like concat('%', #{supplementAnnotation}, '%')</if>
+            <if test="fileSize != null">and file_size = #{fileSize}</if>
+            <if test="fileType != null and fileType != ''">and file_type = #{fileType}</if>
+            <if test="fileTypeList != null and fileTypeList.size() > 0">
+                and file_type in
+                <foreach collection="fileTypeList" item="type" open="(" separator="," close=")">
+                    #{type}
+                </foreach>
+            </if>
+            <if test="createStartTime != null and createStartTime != '' and createEndTime != null and createEndTime != ''"> and create_time BETWEEN #{createStartTime} AND #{createEndTime}</if>
+            <if test="fileResolution != null and fileResolution != ''">and file_resolution = #{fileResolution}</if>
+            <if test="keyWords != null and keyWords != ''">and (
+                person_names LIKE CONCAT('%', #{keyWords}, '%')
+                OR location_info LIKE CONCAT('%', #{keyWords}, '%')
+                OR event_info LIKE CONCAT('%', #{keyWords}, '%')
+                OR building_names LIKE CONCAT('%', #{keyWords}, '%')
+                OR related_themes LIKE CONCAT('%', #{keyWords}, '%')
+                OR annotation_content LIKE CONCAT('%', #{keyWords}, '%')
+                OR supplement_annotation LIKE CONCAT('%', #{keyWords}, '%')
+            )</if>
+            <if test="authFolderBizIds != null and authFolderBizIds.size() > 0">
+                AND folder_id IN
+                <foreach collection="authFolderBizIds" item="bizId" open="(" separator="," close=")">
+                    #{bizId}
+                </foreach>
+            </if>
         </where>
     </select>
 
@@ -143,6 +255,30 @@
             )
         </if>
     </select>
+
+    <!-- 展示主页文件 -->
+    <select id="selectIndexFileList" parameterType="map" resultMap="FilePathMappingResult">
+        SELECT f.*
+        FROM file_path_mapping f
+        JOIN folder_path fd ON f.folder_id = fd.biz_id
+        <where>
+            <if test="startTime != null">
+                f.create_time &gt;= #{startTime}
+            </if>
+        </where>
+        ORDER BY f.update_time DESC
+    </select>
+
+    <!-- 查询：根据文件夹bizid列表查文件 -->
+    <select id="selectIndexFileByFolderIds" resultMap="FilePathMappingResult">
+        SELECT f.*
+        FROM file_path_mapping f
+        WHERE f.folder_id IN
+        <foreach collection="list" item="bizId" open="(" separator="," close=")">
+            #{bizId}
+        </foreach>
+    </select>
+
 
     <insert id="insertFilePathMapping" parameterType="FilePathMapping" useGeneratedKeys="true" keyProperty="id">
         insert into file_path_mapping

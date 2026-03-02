@@ -175,5 +175,8 @@ public class FilePathMapping extends BaseEntity {
     @Excel(name = "封面路径")
     private String coverPath;
 
+    // 新增：用户权限文件夹BizId列表（仅用于权限过滤，非数据库字段）
+    private List<String> authFolderBizIds;
+
 
 }

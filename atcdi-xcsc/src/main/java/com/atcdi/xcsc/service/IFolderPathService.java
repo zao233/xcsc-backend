@@ -1,5 +1,6 @@
 package com.atcdi.xcsc.service;
 
+import com.atcdi.common.core.domain.entity.SysUser;
 import com.atcdi.xcsc.domain.FolderPath;
 
 import java.util.List;
@@ -11,51 +12,107 @@ import java.util.List;
  * @date 2025-09-26
  */
 public interface IFolderPathService {
+
     /**
      * 查询文件夹
      *
      * @param id 文件夹主键
      * @return 文件夹
      */
-    public FolderPath selectFolderPathById(Long id);
+    FolderPath selectFolderPathById(Long id);
+
+    /**
+     * 查询文件夹
+     *
+     * @param bizId 文件夹id
+     * @return 文件夹
+     */
+    FolderPath selectFolderPathByBizId(String bizId);
 
     /**
      * 查询文件夹列表
      *
-     * @param FolderPath 文件夹
+     * @param folderPath 文件夹对象，可包含新增字段作为查询条件
      * @return 文件夹集合
      */
-    public List<FolderPath> selectFolderPathList(FolderPath FolderPath);
+    List<FolderPath> selectFolderPathList(FolderPath folderPath);
 
     /**
      * 新增文件夹
      *
-     * @param FolderPath 文件夹
-     * @return 结果
+     * @param folderPath 文件夹对象
+     * @return 受影响行数
      */
-    public int insertFolderPath(FolderPath FolderPath);
+    int insertFolderPath(FolderPath folderPath) throws Exception;
 
     /**
      * 修改文件夹
      *
-     * @param FolderPath 文件夹
-     * @return 结果
+     * @param folderPath 文件夹对象
+     * @return 受影响行数
      */
-    public int updateFolderPath(FolderPath FolderPath);
+    int updateFolderPath(FolderPath folderPath) throws Exception;
 
     /**
-     * 批量删除文件夹
-     *
-     * @param bizIds 需要删除的文件夹主键集合
-     * @return 结果
-     */
-    public int deleteFolderPathByBizIds(String[] bizIds);
-
-    /**
-     * 删除文件夹信息
+     * 删除文件夹信息（根据ID）
      *
      * @param id 文件夹主键
-     * @return 结果
+     * @return 受影响行数
      */
-    public int deleteFolderPathById(Long id);
+    int deleteFolderPathById(Long id) throws Exception;
+
+    /**
+     * 批量删除文件夹（根据bizId集合）
+     *
+     * @param bizIds 文件夹bizId数组
+     * @return 受影响行数
+     */
+    int deleteFolderPathByBizIds(String[] bizIds) throws Exception;
+
+    // ==================== 新增字段相关查询 ====================
+
+    /**
+     * 根据公司ID查询一级文件夹
+     *
+     * @param companyId 公司ID
+     * @return 文件夹列表
+     */
+    List<FolderPath> selectFolderPathByCompanyId(Long companyId);
+
+    /**
+     * 查询权限根文件夹
+     *
+     * @param isPermissionRoot 是否权限根 1=是
+     * @return 文件夹列表
+     */
+    List<FolderPath> selectPermissionRootFolders(Integer isPermissionRoot);
+
+    /**
+     * 查询共享文件夹
+     *
+     * @param isShared 是否共享 1=是
+     * @return 文件夹列表
+     */
+    List<FolderPath> selectSharedFolders(Integer isShared);
+
+    /**
+     * 根据层级查询文件夹
+     *
+     * @param folderLevel 层级 1=板块, 2=分类
+     * @return 文件夹列表
+     */
+    List<FolderPath> selectFolderByLevel(Integer folderLevel);
+
+    /**
+     * 根据父ID查询子文件夹
+     *
+     * @param pid 父文件夹bizId
+     * @return 子文件夹列表
+     */
+    List<FolderPath> selectChildFoldersByPid(String pid);
+
+    /*
+     * 用户对文件夹有访问权限
+     */
+    boolean hasFolderAccess(String folderId, SysUser user);
 }

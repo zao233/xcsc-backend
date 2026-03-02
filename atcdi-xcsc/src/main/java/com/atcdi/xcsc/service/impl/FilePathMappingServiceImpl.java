@@ -1,24 +1,33 @@
 package com.atcdi.xcsc.service.impl;
 
+import com.atcdi.common.core.domain.entity.SysUser;
+import com.atcdi.common.core.domain.model.LoginUser;
 import com.atcdi.common.utils.DateUtils;
+import com.atcdi.common.utils.SecurityUtils;
+import com.atcdi.xcsc.FolderRoleEnum;
 import com.atcdi.xcsc.domain.FilePathMapping;
+import com.atcdi.xcsc.domain.FolderPath;
 import com.atcdi.xcsc.mapper.FilePathMappingMapper;
+import com.atcdi.xcsc.mapper.FolderPathMapper;
 import com.atcdi.xcsc.service.IFilePathMappingService;
+import com.atcdi.xcsc.service.IFolderPathService;
 import com.atcdi.xcsc.util.AnnotationFileComponent;
+import jakarta.annotation.Resource;
+import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.Date;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.stream.Collectors;
 
 import static com.atcdi.common.utils.SecurityUtils.getUsername;
+import static com.atcdi.framework.datasource.DynamicDataSourceContextHolder.log;
+import static com.atcdi.xcsc.FolderRoleEnum.*;
 
 /**
  * 文件Service业务层处理
@@ -32,10 +41,15 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
     private FilePathMappingMapper filePathMappingMapper;
     @Autowired
     private AnnotationFileComponent annotationFileComponent;
+    @Resource
+    private IFolderPathService folderPathService;
+    @Resource
+    private FolderPathMapper folderPathMapper;
 
     private static boolean isEmpty(String str) {
         return str == null || str.trim().isEmpty();
     }
+
     /**
      * 查询文件
      *
@@ -52,31 +66,101 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
         return filePathMappingMapper.selectMinioPathMappingByIds(ids);
     }
 
+    /*
+     * 根据文件夹id查询文件列表
+     *  @param folderId 文件夹id
+     */
+    @Override
+    public List<FilePathMapping> selectFilePathMappingListByFolderId(String folderId) {
+        if (folderPathService.hasFolderAccess(folderId, SecurityUtils.getLoginUser().getUser())) {
+            return filePathMappingMapper.selectFilePathMappingListByFolderId(folderId);
+        } else {
+            log.warn("用户[{}]无文件夹[{}]的查看权限", getUsername(), folderId);
+            return new ArrayList<>();
+        }
+    }
+
     /**
      * 查询文件列表
      *
-     * @param FilePathMapping 文件
+     * @param filePathMapping 文件
      * @return 文件
      */
-    @Override
-    public List<FilePathMapping> selectFilePathMappingList(FilePathMapping FilePathMapping) {
-        List<FilePathMapping> filePathMappingList = filePathMappingMapper.selectFilePathMappingList(FilePathMapping);
+    public List<FilePathMapping> selectFilePathMappingList(FilePathMapping filePathMapping) {
+        // 1. 获取用户权限文件夹BizId列表（已包含自身公司+共享文件夹）
+        List<String> authFolderBizIds = getUserAuthFolderBizIds();
+        // 2. 非空则设置到参数中，传给Mapper做动态过滤（null=查全量，不设置）
+        if (!CollectionUtils.isEmpty(authFolderBizIds)) {
+            filePathMapping.setAuthFolderBizIds(authFolderBizIds);
+        }
+
+        // 3.  调用Mapper查询
+        List<FilePathMapping> filePathMappingList = filePathMappingMapper.selectFilePathMappingList(filePathMapping);
         return filePathMappingList;
     }
 
     @Override
-    public Map<LocalDate, List<FilePathMapping>> selectFilePathMappingMap(FilePathMapping FilePathMapping) {
-        List<FilePathMapping> filePathMappingList = filePathMappingMapper.selectFilePathMappingList(FilePathMapping);
-        Map<LocalDate, List<FilePathMapping>> collect = filePathMappingList.stream()
+    public long countFilePathMapping(FilePathMapping filePathMapping) {
+        // 同 /file/list 的权限过滤逻辑
+        List<String> authFolderBizIds = getUserAuthFolderBizIds();
+        if (!CollectionUtils.isEmpty(authFolderBizIds)) {
+            filePathMapping.setAuthFolderBizIds(authFolderBizIds);
+        }
+        return filePathMappingMapper.countFilePathMapping(filePathMapping);
+    }
+
+    @Override
+    public List<FilePathMapping> selectFileListByFileIds(FilePathMapping filePathMapping, List<Long> fileIds) {
+        if (CollectionUtils.isEmpty(fileIds)) {
+            return List.of();
+        }
+        // 获取用户有权限的文件夹BizId列表（已包含自身公司+共享文件夹）
+        List<String> authFolderBizIds = getUserAuthFolderBizIds();
+        // 调用Mapper查询
+        return filePathMappingMapper.selectFileListByFileIds(filePathMapping, fileIds, authFolderBizIds);
+    }
+
+    /*
+     * 查询最近 N 天素材文件列表(首页展示）
+     */
+    public Map<LocalDate, List<FilePathMapping>> selectIndexFileMap(int days, int limitPerDay, SysUser user) {
+        // 1. 最近N天时间条件
+        LocalDateTime startTimeLdt = LocalDate.now().minusDays(days - 1).atStartOfDay();
+        Date startDate = Date.from(startTimeLdt.atZone(ZoneId.systemDefault()).toInstant());
+
+        // 2. 调用公共方法获取权限文件夹BizId列表（已包含自身公司+共享文件夹）
+        List<String> authFolderBizIds = getUserAuthFolderBizIds();
+        List<FilePathMapping> fileList = new ArrayList<>();
+
+        if (CollectionUtils.isEmpty(authFolderBizIds)) {
+            // 情况1：超级管理员/STUDIO（authFolderBizIds=null）→ 查全量
+            if (authFolderBizIds == null) {
+                fileList = filePathMappingMapper.selectIndexFileList(null, startDate);
+            }
+            // 情况2：普通用户无权限（authFolderBizIds=空列表）→ 直接返回空，无需查询
+            else {
+                log.warn("普通用户[{}]无文件查询权限，直接返回空列表", getUsername());
+                return new LinkedHashMap<>();
+            }
+        } else {
+            // 情况3：普通用户有权限→查对应文件夹下的文件（原有逻辑）
+            fileList = filePathMappingMapper.selectIndexFileByFolderIds(authFolderBizIds);
+        }
+
+        // 3. 日期分组+每日数量限制
+        if (CollectionUtils.isEmpty(fileList)) {
+            return new LinkedHashMap<>();
+        }
+        return fileList.stream()
+                .filter(file -> file.getCreateTime() != null)
                 .collect(Collectors.groupingBy(
-                        mapping -> {
-                            // 将 Date 转换为 LocalDate（精确到天），指定时区（避免默认时区问题）
-                            return mapping.getCreateTime().toInstant()
-                                    .atZone(ZoneId.systemDefault()) // 或指定具体时区，如 ZoneId.of("Asia/Shanghai")
-                                    .toLocalDate();
-                        }
+                        file -> file.getCreateTime().toInstant().atZone(ZoneId.systemDefault()).toLocalDate(),
+                        LinkedHashMap::new,
+                        Collectors.collectingAndThen(
+                                Collectors.toList(),
+                                dailyFiles -> dailyFiles.stream().limit(limitPerDay).collect(Collectors.toList())
+                        )
                 ));
-        return collect;
     }
 
     /**
@@ -148,17 +232,36 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
      * @return 结果
      */
     @Override
-    public int insertFilePathMapping(FilePathMapping filePathMapping) {
+    public int insertFilePathMapping(FilePathMapping filePathMapping) throws Exception{
+        // 新增文件前校验文件夹操作权限
+        String folderId = filePathMapping.getFolderId();
+        if (!hasFolderOperatePermission(folderId)) {
+            log.warn("用户[{}]无文件夹[{}]的新增文件权限，拒绝新增", getUsername(), folderId);
+            throw new Exception("当前文件夹下，您无操作权限");
+        }
         filePathMapping.setCreateTime(DateUtils.getNowDate());
         filePathMapping.setCreateBy(getUsername());
         return filePathMappingMapper.insertFilePathMapping(filePathMapping);
     }
 
     @Override
-    public int insertBatchFilePathMapping(List<FilePathMapping> filePathMappingList) {
+    public int insertBatchFilePathMapping(List<FilePathMapping> filePathMappingList) throws Exception{
+        // 批量新增前校验文件夹操作权限
+        if (CollectionUtils.isEmpty(filePathMappingList)) {
+            return 0; // 空列表正常返回0，无业务问题
+        }
+        // 所有文件必须属于同一个文件夹（业务约定），取第一个文件的folderId校验
+        String folderId = filePathMappingList.get(0).getFolderId();
+        if (!hasFolderOperatePermission(folderId)) {
+            String username = getUsername();
+            log.warn("用户[{}]无文件夹[{}]的批量新增文件权限，拒绝执行批量新增操作", username, folderId);
+            throw new Exception("当前文件夹下，您无操作权限");
+        }
+        // 统一设置创建人
         for (FilePathMapping filePathMapping : filePathMappingList) {
             filePathMapping.setCreateBy(getUsername());
         }
+        // 执行批量插入，返回实际插入条数
         return filePathMappingMapper.insertBatchFilePathMapping(filePathMappingList);
     }
 
@@ -169,7 +272,12 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
      * @return 结果
      */
     @Override
-    public int updateFilePathMapping(FilePathMapping filePathMapping) {
+    public int updateFilePathMapping(FilePathMapping filePathMapping) throws Exception{
+        // 修改文件前校验操作权限
+        if (!hasFileOperatePermission(filePathMapping.getId())) {
+            log.warn("用户[{}]无文件[{}]的修改权限，拒绝修改", getUsername(), filePathMapping.getId());
+            throw new Exception("当前文件夹下，您无操作权限");
+        }
         filePathMapping.setUpdateTime(DateUtils.getNowDate());
 //        filePathMapping.setUpdateBy(getUsername());
         return filePathMappingMapper.updateFilePathMapping(filePathMapping);
@@ -182,7 +290,17 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
      * @return 结果
      */
     @Override
-    public int deleteFilePathMappingByIds(Long[] ids) {
+    public int deleteFilePathMappingByIds(Long[] ids) throws Exception{
+        // 批量删除前校验操作权限
+        if (ids == null || ids.length == 0) {
+            return 0;
+        }
+        boolean hasNoOperatePerm = Arrays.stream(ids)
+                .anyMatch(id -> !hasFileOperatePermission(id));
+        if (hasNoOperatePerm) {
+            log.warn("用户[{}]无部分文件的删除权限，拒绝批量删除", getUsername());
+            throw new Exception("当前文件夹下，您无操作权限");
+        }
         return filePathMappingMapper.deleteFilePathMappingByIds(ids);
     }
 
@@ -193,13 +311,18 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
      * @return 结果
      */
     @Override
-    public int deleteFilePathMappingById(Long id) {
+    public int deleteFilePathMappingById(Long id){
+        // 单条删除前校验操作权限
+        if (!hasFileOperatePermission(id)) {
+            log.warn("用户[{}]无文件[{}]的删除权限，拒绝删除", getUsername(), id);
+//            throw new Exception("当前文件夹下，您无操作权限");
+            return 0;
+        }
         return filePathMappingMapper.deleteFilePathMappingById(id);
     }
 
     @Override
     public List<FilePathMapping> selectFilePathMappingByIds(Long[] idList) {
-
         return filePathMappingMapper.selectFilePathMappingByIds(idList);
     }
 
@@ -208,4 +331,141 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
         filePathMappingMapper.updateFilePathMapping(mapping);
     }
 
+    // 核心权限方法
+    /**
+     * 获取当前登录用户有权限的文件夹BizId列表（**改造后**）
+     * 权限规则：
+     * 1. 超级管理员/STUDIO → 返回null（查全量）
+     * 2. 普通用户 → 自身公司的文件夹 + 所有共享文件夹（is_shared=1）→ 实现共享查看
+     * @return 有权限的文件夹BizId列表（null=查全量，空列表=无权限）
+     */
+    private List<String> getUserAuthFolderBizIds() {
+        try {
+            // 1. 获取当前登录用户
+            LoginUser loginUser = SecurityUtils.getLoginUser();
+            SysUser user = loginUser.getUser();
+            if (user == null) {
+                log.warn("获取登录用户信息失败，无文件查询权限");
+                return new ArrayList<>();
+            }
+
+            // 2. 角色判断
+            FolderRoleEnum roleEnum = getUserFolderRole(user);
+            // 超级管理员/STUDIO：返回null，标识查全量文件，不做权限过滤
+            if (roleEnum == FolderRoleEnum.SUPER_ADMIN || roleEnum == FolderRoleEnum.STUDIO) {
+                return null;
+            }
+
+            // 3. 普通用户：获取「自身公司文件夹」+「所有共享文件夹」的BizId列表
+            Long userDeptId = user.getDeptId();
+            if (userDeptId == null || userDeptId <= 0) {
+                log.warn("普通用户[{}]部门ID无效，无文件查询权限，deptId：{}", user.getUserName(), userDeptId);
+                return new ArrayList<>();
+            }
+            // 3.1 获取自身公司的文件夹BizId
+            List<String> ownCompanyFolderBizIds = folderPathMapper.selectFolderBizIdListByCompanyId(userDeptId);
+            // 3.2 获取所有共享文件夹的BizId（is_shared=1）
+            List<FolderPath> sharedFolders = folderPathMapper.selectSharedFolders(1);
+            List<String> sharedFolderBizIds = sharedFolders.stream()
+                    .map(FolderPath::getBizId)
+                    .collect(Collectors.toList());
+
+            // 3.3 合并两个列表并去重（避免自身公司的文件夹同时是共享文件夹）
+            List<String> authFolderBizIds = new ArrayList<>();
+            if (CollectionUtils.isNotEmpty(ownCompanyFolderBizIds)) {
+                authFolderBizIds.addAll(ownCompanyFolderBizIds);
+            }
+            if (CollectionUtils.isNotEmpty(sharedFolderBizIds)) {
+                authFolderBizIds.addAll(sharedFolderBizIds);
+            }
+            // 去重
+            authFolderBizIds = new ArrayList<>(new LinkedHashSet<>(authFolderBizIds));
+
+            if (CollectionUtils.isEmpty(authFolderBizIds)) {
+                log.warn("普通用户[{}]无归属的文件夹+无共享文件夹，无文件查询权限，deptId：{}", user.getUserName(), userDeptId);
+                return new ArrayList<>();
+            }
+            return authFolderBizIds;
+        } catch (Exception e) {
+            log.error("获取用户文件权限文件夹列表失败", e);
+            return new ArrayList<>();
+        }
+    }
+
+    /**
+     * 新增：判断用户对**指定文件夹**是否有操作权限（修改/删除/标注/新增）
+     * 操作权限规则：
+     * 1. 超级管理员/STUDIO → 有
+     * 2. 文件夹是共享/非共享 → 仅**文件夹所属公司的用户**有
+     * @param folderId 文件夹bizId
+     * @return true=有操作权限，false=无
+     */
+    private boolean hasFolderOperatePermission(String folderId) {
+        try {
+            // 空文件夹ID直接无权限
+            if (isEmpty(folderId)) {
+                return false;
+            }
+            // 超级管理员/STUDIO 拥有所有操作权限
+            LoginUser loginUser = SecurityUtils.getLoginUser();
+            SysUser user = loginUser.getUser();
+            FolderRoleEnum roleEnum = getUserFolderRole(user);
+            if (roleEnum == FolderRoleEnum.SUPER_ADMIN || roleEnum == FolderRoleEnum.STUDIO) {
+                return true;
+            }
+            // 获取文件夹详情（包含is_shared、company_id）
+            FolderPath folderPath = folderPathMapper.selectFolderPathByBizId(folderId);
+            if (folderPath == null) {
+                log.warn("文件夹[{}]不存在，无操作权限", folderId);
+                return false;
+            }
+            // 核心判断：用户所属公司ID == 文件夹所属公司ID → 有操作权限
+            Long userDeptId = user.getDeptId();
+            Long folderCompanyId = folderPath.getCompanyId();
+            return userDeptId != null && folderCompanyId != null && userDeptId.equals(folderCompanyId);
+        } catch (Exception e) {
+            log.error("判断文件夹[{}]操作权限失败", folderId, e);
+            return false;
+        }
+    }
+
+    /**
+     * 新增：判断用户对**指定文件**是否有操作权限（修改/删除/标注）
+     * 核心逻辑：通过文件ID查所属文件夹，再调用文件夹操作权限判断方法
+     * @param fileId 文件主键ID
+     * @return true=有操作权限，false=无
+     */
+    private boolean hasFileOperatePermission(Long fileId) {
+        try {
+            // 空文件ID直接无权限
+            if (fileId == null || fileId <= 0) {
+                return false;
+            }
+            // 查询文件详情，获取所属folderId
+            FilePathMapping file = filePathMappingMapper.selectFilePathMappingById(fileId);
+            if (file == null || isEmpty(file.getFolderId())) {
+                log.warn("文件[{}]不存在/无所属文件夹，无操作权限", fileId);
+                return false;
+            }
+            // 复用文件夹操作权限判断
+            return hasFolderOperatePermission(file.getFolderId());
+        } catch (Exception e) {
+            log.error("判断文件[{}]操作权限失败", fileId, e);
+            return false;
+        }
+    }
+
+    /**
+     * 原有方法：获取用户的文件夹角色（需确保该方法已实现，原有代码中未贴出，此处保留占位）
+     * 注：原有代码中调用了该方法，需确保其正常返回FolderRoleEnum
+     */
+    private FolderRoleEnum getUserFolderRole(SysUser user) {
+        if (user.isAdmin()) {
+            return FolderRoleEnum.SUPER_ADMIN;
+        }
+        if (user.getRoles().stream().anyMatch(role -> "STUDIO".equals(role.getRoleKey()))) {
+            return FolderRoleEnum.STUDIO;
+        }
+        return FolderRoleEnum.SUB_COMPANY; // 普通用户（子公司
+    }
 }

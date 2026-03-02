@@ -1,5 +1,6 @@
 package com.atcdi.xcsc.service;
 
+import com.atcdi.common.core.domain.entity.SysUser;
 import com.atcdi.xcsc.domain.FilePathMapping;
 
 import java.time.LocalDate;
@@ -28,6 +29,12 @@ public interface IFilePathMappingService {
      */
     public List<String> selectMinioPathMappingByIds(Long[] ids);
 
+    /*
+    * 根据文件夹id查询文件列表
+    *  @param folderId 文件夹id
+     */
+    List<FilePathMapping> selectFilePathMappingListByFolderId(String folderId);
+
     /**
      * 查询文件列表
      *
@@ -37,12 +44,9 @@ public interface IFilePathMappingService {
     public List<FilePathMapping> selectFilePathMappingList(FilePathMapping FilePathMapping);
 
     /**
-     * 首页分组查询文件列表
-     *
-     * @param FilePathMapping 文件
-     * @return 文件集合
+     * 查询文件总数（同 /file/list 权限过滤逻辑）
      */
-    public Map<LocalDate, List<FilePathMapping>> selectFilePathMappingMap(FilePathMapping FilePathMapping);
+    long countFilePathMapping(FilePathMapping filePathMapping);
 
     /**
      * 批量标注效果
@@ -57,7 +61,7 @@ public interface IFilePathMappingService {
      * @param FilePathMapping 文件
      * @return 结果
      */
-    public int insertFilePathMapping(FilePathMapping FilePathMapping);
+    public int insertFilePathMapping(FilePathMapping FilePathMapping) throws Exception;
 
     /**
      * 批量新增文件
@@ -65,7 +69,7 @@ public interface IFilePathMappingService {
      * @param filePathMappingList 文件
      * @return 结果
      */
-    public int insertBatchFilePathMapping(List<FilePathMapping> filePathMappingList);
+    public int insertBatchFilePathMapping(List<FilePathMapping> filePathMappingList) throws  Exception;
 
     /**
      * 修改文件
@@ -73,7 +77,7 @@ public interface IFilePathMappingService {
      * @param FilePathMapping 文件
      * @return 结果
      */
-    public int updateFilePathMapping(FilePathMapping FilePathMapping);
+    public int updateFilePathMapping(FilePathMapping FilePathMapping) throws Exception;
 
     /**
      * 批量删除文件
@@ -81,7 +85,7 @@ public interface IFilePathMappingService {
      * @param ids 需要删除的文件主键集合
      * @return 结果
      */
-    public int deleteFilePathMappingByIds(Long[] ids);
+    public int deleteFilePathMappingByIds(Long[] ids) throws Exception;
 
     /**
      * 删除文件信息
@@ -98,4 +102,19 @@ public interface IFilePathMappingService {
      * @return 结果
      */
     List<FilePathMapping> selectFilePathMappingByIds(Long[] idList);
+
+    /**
+     * 首页分组查询文件列表
+     *
+     * @return 文件集合
+     */
+    Map<LocalDate, List<FilePathMapping>> selectIndexFileMap(int days, int limitPerDay, SysUser user);
+
+    /**
+     * 按文件ID列表查询文件详情（带筛选条件+文件夹权限过滤）
+     * @param filePathMapping 筛选条件（文件名/类型/日期等，和/file/list一致）
+     * @param fileIds 要查询的文件ID列表
+     * @return 符合条件的文件列表
+     */
+    List<FilePathMapping> selectFileListByFileIds(FilePathMapping filePathMapping, List<Long> fileIds);
 }
