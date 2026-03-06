@@ -40,6 +40,18 @@ public class Article extends BaseEntity
     @Excel(name = "栏花")
     private String columnOrnamentUrl;
 
+    /** 初审人 */
+    @Excel(name = "初审人")
+    private String reviewer;
+
+    /** 终审人 */
+    @Excel(name = "终审人")
+    private String finalReviewer;
+
+    /** 审核凭证地址 */
+    @Excel(name = "审核凭证地址")
+    private String auditVoucherUrl;
+ 
     /** 审批人 */
     @Excel(name = "审批人")
     private String approver;
@@ -169,6 +181,9 @@ public class Article extends BaseEntity
                 .append("createTime", getCreateTime())
                 .append("createBy", getCreateBy())
                 .append("columnOrnamentUrl", getColumnOrnamentUrl())
+                .append("reviewer", getReviewer())
+                .append("finalReviewer", getFinalReviewer())
+                .append("auditVoucherUrl", getAuditVoucherUrl())
                 .append("approver", getApprover())
                 .append("approvalTime", getApprovalTime())
                 .append("approvalComments", getApprovalComments())
