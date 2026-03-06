@@ -9,7 +9,11 @@ import java.util.List;
 import java.util.Map;
 
 import com.atcdi.common.core.domain.model.LoginUser;
+import com.atcdi.xcsc.domain.FilePathMapping;
+import com.atcdi.xcsc.domain.FolderPath;
+import com.atcdi.xcsc.mapper.FilePathMappingMapper;
 import com.atcdi.xcsc.service.IFilePathMappingService;
+import com.atcdi.xcsc.service.IFolderPathService;
 import com.atcdi.xcsc.service.ISysFileService;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpHeaders;
@@ -49,6 +53,9 @@ public class ArticleController extends BaseController
 
     @Autowired
     private IFilePathMappingService filePathMappingService;
+
+    @Autowired
+    private FilePathMappingMapper filePathMappingMapper;
 
     private String bucketName = "article-image";
 
@@ -99,7 +106,7 @@ public class ArticleController extends BaseController
 
         try {
             // 执行文件上传，获取完整可访问URL
-            String imgFullUrl = sysFileService.upload(file, "", bucketName);
+            String imgFullUrl = sysFileService.uploadWithoutFileName(file, "", bucketName);
 
             // 构造成功格式：errno=0 + data对象（包含url/alt/href）
             result.put("errno", 0); // 数字类型
@@ -211,7 +218,10 @@ public class ArticleController extends BaseController
                           @RequestParam(value = "authorName", required = false) String authorName, // 作者姓名
                           @RequestParam("content") String content,//正文
                           @RequestParam(value = "attachment", required = false) MultipartFile attachment, // 附件
-                          @RequestParam(value = "reviewer", required = false) String approver)  // 审批人
+                          @RequestParam(value = "reviewer", required = false) String reviewer,  // 初审人（非必传）
+                          @RequestParam(value = "finalReviewer", required = false) String finalReviewer, // 终审人（非必传）
+                          @RequestParam(value = "auditVoucher", required = true) MultipartFile auditVoucher) throws Exception // 审核凭证（必传）
+//                          @RequestParam(value = "batchImages", required = false) MultipartFile[] batchImages) // 批量图片（非必传，可多文件同名key）
     {
 
         LoginUser loginUser = getLoginUser();
@@ -220,14 +230,50 @@ public class ArticleController extends BaseController
         article.setTitle(title);
         article.setAuthorName(authorName);
         article.setContent(content);
-        article.setApprover(approver);
+        article.setReviewer(reviewer);
+        article.setFinalReviewer(finalReviewer);
+        // 兼容旧字段：reviewer 仍写入 approver
+        article.setApprover(reviewer);
         article.setCreateBy(loginUser.getUsername());
 
-        String columnOrnamentUrl = sysFileService.upload(file, "column-ornament", "article-image");
-        article.setColumnOrnamentUrl(columnOrnamentUrl);
-        String attachmentUrl = sysFileService.upload(attachment, "attachment", "article-image");
-        article.setAttachmentUrl(attachmentUrl);
-        return toAjax(articleService.insertArticle(article));
+        //封面图
+        if (file != null && !file.isEmpty()) {
+            String columnOrnamentUrl = sysFileService.upload(file, "column-ornament", "article-image");
+            article.setColumnOrnamentUrl(columnOrnamentUrl);
+        }
+        //附件
+        if (attachment != null && !attachment.isEmpty()) {
+            String attachmentUrl = sysFileService.upload(attachment, "attachment", "article-image");
+            article.setAttachmentUrl(attachmentUrl);
+        }
+
+//        if (batchImages != null && batchImages.length > 0) {
+//            for (MultipartFile batchImage : batchImages) {
+//                if (batchImage != null && !batchImage.isEmpty()) {
+//                    sysFileService.upload(batchImage, "batch-image", "article-image");
+//                }
+//            }
+//        }
+
+        if (auditVoucher == null || auditVoucher.isEmpty()) {
+            return AjaxResult.error("auditVoucher不能为空");
+        }
+
+        //审核凭证
+        String auditVoucherUrl = sysFileService.upload(auditVoucher, "audit-voucher", "article-image");
+        article.setAuditVoucherUrl(auditVoucherUrl);
+
+        //todo
+        int result = articleService.insertArticle(article);
+
+        Long articleId = article.getId();
+        FilePathMapping filePathMapping = new FilePathMapping();
+        filePathMapping.setArticleId(articleId);
+        filePathMapping.setArticleStatus(0);
+//        filePathMappingService.updateFilePathMapping(filePathMapping);
+        filePathMappingMapper.updateFilePathMapping(filePathMapping);
+
+        return toAjax(result);
     }
 
     /**
@@ -241,16 +287,22 @@ public class ArticleController extends BaseController
                            @RequestParam("title") String title,     // 文章标题
                            @RequestParam("authorName") String authorName, // 作者姓名
                            @RequestParam("content") String content, // 文章内容)
-                           @RequestParam(value = "attachment", required = false) MultipartFile attachment)
+                           @RequestParam(value = "attachment", required = false) MultipartFile attachment,
+                           @RequestParam(value = "reviewer", required = false) String reviewer,  // 初审人（非必传）
+                           @RequestParam(value = "finalReviewer", required = false) String finalReviewer, // 终审人（非必传）
+                           @RequestParam(value = "auditVoucher", required = true) MultipartFile auditVoucher,  // 审核凭证（必传）
+                           @RequestParam(value = "batchImages", required = false) MultipartFile[] batchImages) // 批量图片（非必传，可多文件同名key）
     {
         Article article = new Article();
         article.setId(id);
         article.setTitle(title);
         article.setAuthorName(authorName);
         article.setContent(content);
+        article.setReviewer(reviewer);
+        article.setFinalReviewer(finalReviewer);
+        // 兼容旧字段：reviewer 仍写入 approver
+        article.setApprover(reviewer);
 
-//        String columnOrnamentUrl = sysFileService.upload(file, "column-ornament", "article-image");
-//        article.setColumnOrnamentUrl(columnOrnamentUrl);
         if (file != null && !file.isEmpty()) {
             String columnOrnamentUrl = sysFileService.upload(file, "column-ornament", "article-image");
             article.setColumnOrnamentUrl(columnOrnamentUrl);
@@ -259,6 +311,22 @@ public class ArticleController extends BaseController
             String attachmentUrl = sysFileService.upload(attachment, "attachment", "article-image");
             article.setAttachmentUrl(attachmentUrl);
         }
+
+        if (batchImages != null && batchImages.length > 0) {
+            for (MultipartFile batchImage : batchImages) {
+                if (batchImage != null && !batchImage.isEmpty()) {
+                    sysFileService.upload(batchImage, "batch-image", "article-image");
+                }
+            }
+        }
+
+        // 必传：auditVoucher
+        if (auditVoucher == null || auditVoucher.isEmpty()) {
+            return AjaxResult.error("auditVoucher不能为空");
+        }
+        String auditVoucherUrl = sysFileService.upload(auditVoucher, "audit-voucher", "article-image");
+        article.setAuditVoucherUrl(auditVoucherUrl);
+
         return toAjax(articleService.updateArticle(article));
     }
 
@@ -270,7 +338,12 @@ public class ArticleController extends BaseController
     @PutMapping("/approval")
     public AjaxResult approval(@RequestBody Article article)
     {
-        return toAjax(articleService.updateArticle(article));
+        int result = articleService.updateArticle(article);
+        FilePathMapping filePathMapping = new FilePathMapping();
+        filePathMapping.setArticleStatus(1);
+        filePathMappingMapper.updateFilePathMapping(filePathMapping);
+
+        return toAjax(result);
     }
 
     /**

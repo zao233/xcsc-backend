@@ -108,7 +108,7 @@ public interface IFilePathMappingService {
      *
      * @return 文件集合
      */
-    Map<LocalDate, List<FilePathMapping>> selectIndexFileMap(int days, int limitPerDay, SysUser user);
+    Map<LocalDate, List<FilePathMapping>> selectIndexFileMap(SysUser user);
 
     /**
      * 按文件ID列表查询文件详情（带筛选条件+文件夹权限过滤）

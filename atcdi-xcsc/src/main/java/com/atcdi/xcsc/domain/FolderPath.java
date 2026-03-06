@@ -21,7 +21,7 @@ public class FolderPath extends BaseEntity {
     /**
      * 主键
      */
-    private Long id;
+    private Integer id;
 
     /**
      * 业务id

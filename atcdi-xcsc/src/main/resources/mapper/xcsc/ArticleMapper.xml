@@ -13,6 +13,9 @@
         <result property="createTime"    column="create_time"    />
         <result property="createBy"    column="create_by"    />
         <result property="columnOrnamentUrl"    column="column_ornament_url"    />
+        <result property="reviewer"    column="reviewer"    />
+        <result property="finalReviewer"    column="final_reviewer"    />
+        <result property="auditVoucherUrl"    column="audit_voucher_url"    />
         <result property="approver"    column="approver"    />
         <result property="approvalTime"    column="approval_time"    />
         <result property="approvalComments"    column="approval_comments"    />
@@ -20,7 +23,7 @@
     </resultMap>
 
     <sql id="selectArticleVo">
-        select id, title, content, approval_status, author_name, create_time, create_by, column_ornament_url, approver, approval_time, approval_comments, attachment_url from article
+        select id, title, content, approval_status, author_name, create_time, create_by, column_ornament_url, reviewer, final_reviewer, audit_voucher_url, approver, approval_time, approval_comments, attachment_url from article
     </sql>
 
     <select id="selectArticleList" parameterType="Article" resultMap="ArticleResult">
@@ -55,6 +58,9 @@
             <if test="createTime != null">create_time,</if>
             <if test="createBy != null">create_by,</if>
             <if test="columnOrnamentUrl != null">column_ornament_url,</if>
+            <if test="reviewer != null">reviewer,</if>
+            <if test="finalReviewer != null">final_reviewer,</if>
+            <if test="auditVoucherUrl != null">audit_voucher_url,</if>
             <if test="approver != null">approver,</if>
             <if test="approvalTime != null">approval_time,</if>
             <if test="approvalComments != null">approval_comments,</if>
@@ -68,6 +74,9 @@
             <if test="createTime != null">#{createTime},</if>
             <if test="createBy != null">#{createBy},</if>
             <if test="columnOrnamentUrl != null">#{columnOrnamentUrl},</if>
+            <if test="reviewer != null">#{reviewer},</if>
+            <if test="finalReviewer != null">#{finalReviewer},</if>
+            <if test="auditVoucherUrl != null">#{auditVoucherUrl},</if>
             <if test="approver != null">#{approver},</if>
             <if test="approvalTime != null">#{approvalTime},</if>
             <if test="approvalComments != null">#{approvalComments},</if>
@@ -85,6 +94,9 @@
             <if test="createTime != null">create_time = #{createTime},</if>
             <if test="createBy != null">create_by = #{createBy},</if>
             <if test="columnOrnamentUrl != null">column_ornament_url = #{columnOrnamentUrl},</if>
+            <if test="reviewer != null">reviewer = #{reviewer},</if>
+            <if test="finalReviewer != null">final_reviewer = #{finalReviewer},</if>
+            <if test="auditVoucherUrl != null">audit_voucher_url = #{auditVoucherUrl},</if>
             <if test="approver != null">approver = #{approver},</if>
             <if test="approvalTime != null">approval_time = #{approvalTime},</if>
             <if test="approvalComments != null">approval_comments = #{approvalComments},</if>

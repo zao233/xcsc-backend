@@ -279,9 +279,45 @@ public class MinioSysFileServiceImpl implements ISysFileService {
             return StrUtil.EMPTY;
         }
         String fileName;
+        fileName = URLDecoder.decode(file.getOriginalFilename(), StandardCharsets.UTF_8);
+        fileName = StrUtil.format("{}/{}", filePath, fileName);
+        InputStream in = null;
+        try {
+            in = file.getInputStream();
+            minioClient.putObject(PutObjectArgs.builder()
+                    .bucket(bucketName)
+                    .object(fileName)
+                    .stream(in, in.available(), -1)
+                    .contentType(file.getContentType())
+                    .build()
+            );
+        } catch (Exception e) {
+            e.printStackTrace();
+        } finally {
+            IOUtils.closeQuietly(in);
+        }
+        String previewUrl = getUrlCommon(fileName, bucketName);
+        String newPreviewUrl = StringUtils.substringBefore(previewUrl, "?").replace(minioConfig.getUrl(), minioConfig.getPublicUrl());
+        return URLDecoder.decode(newPreviewUrl, StandardCharsets.UTF_8);
+    }
+
+    /**
+     * 上传minio的公共方法（自动生成UUID避免文件名重复)
+     *
+     * @param file       文件
+     * @param filePath   文件路径
+     * @param bucketName 桶名
+     * @return
+     */
+    private String uploadWithUUID(MultipartFile file, String filePath, String bucketName) {
+        if (Objects.isNull(file)) {
+            return StrUtil.EMPTY;
+        }
+        String fileName;
         // 解码原始文件名
         fileName = URLDecoder.decode(file.getOriginalFilename(), StandardCharsets.UTF_8);
         // 核心修改：在原文件名前/后拼接UUID（这里选择在文件名和后缀之间加UUID）
+
         // 拆分文件名和后缀
         int lastDotIndex = fileName.lastIndexOf(".");
         if (lastDotIndex > 0) {
@@ -291,6 +327,7 @@ public class MinioSysFileServiceImpl implements ISysFileService {
             // 无后缀：直接拼接UUID
             fileName = fileName + "_" + UUID.randomUUID();
         }
+
         // 拼接文件路径
         fileName = StrUtil.format("{}/{}", filePath, fileName);
 
@@ -315,13 +352,27 @@ public class MinioSysFileServiceImpl implements ISysFileService {
     }
 
     /**
-     * description: 上传文件
+     * description: 通用上传文件（稿件系统用，只上传文件和图片【封面图 稿件配图 审核凭证 附件】）
      *
      * @param file
      * @return: java.lang.String
      */
     public String upload(MultipartFile file, String filePath, String bucketName) {
         String previewUrl = uploadCommon(file, filePath, bucketName);
+        // 替换成公网访问地址
+        String newPreviewUrl = StringUtils.substringBefore(previewUrl, "?").replace(minioConfig.getUrl(), minioConfig.getPublicUrl());
+        return newPreviewUrl;
+    }
+
+    /**
+     * description: 通用上传文件（上传没有文件名的贴图，用于富文本框）
+     *
+     * @param file
+     * @return: java.lang.String
+     */
+    public String uploadWithoutFileName(MultipartFile file, String filePath, String bucketName) {
+        String previewUrl = uploadWithUUID(file, filePath, bucketName);
+        // 替换成公网访问地址
         String newPreviewUrl = StringUtils.substringBefore(previewUrl, "?").replace(minioConfig.getUrl(), minioConfig.getPublicUrl());
         return newPreviewUrl;
     }

@@ -165,6 +165,17 @@ public class FilePathMapping extends BaseEntity {
     private String keyWords;
 
     /**
+     * 标签关键词列表（仅用于多关键词检索，非数据库字段）
+     */
+    @Excel(name = "素材标签关键词列表")
+    private List<String> keyWordsList;
+    /**
+     * 标签关键词列表（仅用于多关键词检索，非数据库字段）
+     */
+    @Excel(name = "文件名关键词列表")
+    private List<String> fileNamekeyWordsList;
+
+    /**
      *  是否在向量数据库中
      */
     @Excel(name = "是否在向量数据库中")
@@ -174,6 +185,18 @@ public class FilePathMapping extends BaseEntity {
      */
     @Excel(name = "封面路径")
     private String coverPath;
+
+    /**
+     * 所属稿件id
+     */
+    @Excel(name = "所属稿件id")
+    private Long articleId;
+
+    /**
+     * 是否在我的稿件文件夹中显示
+     */
+    @Excel(name = "是否在我的稿件文件夹中显示")
+    private Integer articleStatus;
 
     // 新增：用户权限文件夹BizId列表（仅用于权限过滤，非数据库字段）
     private List<String> authFolderBizIds;

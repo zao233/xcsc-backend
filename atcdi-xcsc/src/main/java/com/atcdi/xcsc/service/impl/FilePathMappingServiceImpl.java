@@ -87,6 +87,37 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
      * @return 文件
      */
     public List<FilePathMapping> selectFilePathMappingList(FilePathMapping filePathMapping) {
+        // 0. 多关键词：将keyWords拆分为keyWordsList，供Mapper动态SQL使用
+        //标签关键词表
+        if (filePathMapping != null && !isEmpty(filePathMapping.getKeyWords())) {
+
+            List<String> keyWordsList = Arrays.stream(filePathMapping.getKeyWords().split("[,\\s]+"))
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .distinct()
+                    .collect(Collectors.toList());
+
+            if (!keyWordsList.isEmpty()) {
+                filePathMapping.setKeyWordsList(keyWordsList);
+            }
+
+        }
+
+        //文件名关键词表
+        if (filePathMapping != null && !isEmpty(filePathMapping.getFileName())) {
+
+            List<String> fileNamekeyWordsList = Arrays.stream(filePathMapping.getFileName().split("[,\\s]+"))
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .distinct()
+                    .collect(Collectors.toList());
+
+            if (!fileNamekeyWordsList.isEmpty()) {
+                filePathMapping.setFileNamekeyWordsList(fileNamekeyWordsList);
+            }
+
+        }
+
         // 1. 获取用户权限文件夹BizId列表（已包含自身公司+共享文件夹）
         List<String> authFolderBizIds = getUserAuthFolderBizIds();
         // 2. 非空则设置到参数中，传给Mapper做动态过滤（null=查全量，不设置）
@@ -121,12 +152,12 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
     }
 
     /*
-     * 查询最近 N 天素材文件列表(首页展示）
+     * 查询首页素材文件列表(首页展示）（去掉天数和个数限制）
      */
-    public Map<LocalDate, List<FilePathMapping>> selectIndexFileMap(int days, int limitPerDay, SysUser user) {
+    public Map<LocalDate, List<FilePathMapping>> selectIndexFileMap(SysUser user) {
         // 1. 最近N天时间条件
-        LocalDateTime startTimeLdt = LocalDate.now().minusDays(days - 1).atStartOfDay();
-        Date startDate = Date.from(startTimeLdt.atZone(ZoneId.systemDefault()).toInstant());
+//        LocalDateTime startTimeLdt = LocalDate.now().minusDays(days - 1).atStartOfDay();
+//        Date startDate = Date.from(startTimeLdt.atZone(ZoneId.systemDefault()).toInstant());
 
         // 2. 调用公共方法获取权限文件夹BizId列表（已包含自身公司+共享文件夹）
         List<String> authFolderBizIds = getUserAuthFolderBizIds();
@@ -135,7 +166,7 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
         if (CollectionUtils.isEmpty(authFolderBizIds)) {
             // 情况1：超级管理员/STUDIO（authFolderBizIds=null）→ 查全量
             if (authFolderBizIds == null) {
-                fileList = filePathMappingMapper.selectIndexFileList(null, startDate);
+                fileList = filePathMappingMapper.selectIndexFileList(null);
             }
             // 情况2：普通用户无权限（authFolderBizIds=空列表）→ 直接返回空，无需查询
             else {
@@ -158,7 +189,7 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
                         LinkedHashMap::new,
                         Collectors.collectingAndThen(
                                 Collectors.toList(),
-                                dailyFiles -> dailyFiles.stream().limit(limitPerDay).collect(Collectors.toList())
+                                dailyFiles -> dailyFiles.stream().collect(Collectors.toList())
                         )
                 ));
     }
@@ -267,6 +298,24 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
 
     /**
      * 修改文件
+     *
+     * @param filePathMapping 文件
+     * @return 结果
+     */
+//    @Override
+//    public int updateFilePathMappingWithoutPremission(FilePathMapping filePathMapping) throws Exception{
+//        // 修改文件前校验操作权限
+//        if (!hasFileOperatePermission(filePathMapping.getId())) {
+//            log.warn("用户[{}]无文件[{}]的修改权限，拒绝修改", getUsername(), filePathMapping.getId());
+//            throw new Exception("当前文件夹下，您无操作权限");
+//        }
+//        filePathMapping.setUpdateTime(DateUtils.getNowDate());
+////        filePathMapping.setUpdateBy(getUsername());
+//        return filePathMappingMapper.updateFilePathMapping(filePathMapping);
+//    }
+
+    /**
+     * 修改文件无权限版
      *
      * @param filePathMapping 文件
      * @return 结果

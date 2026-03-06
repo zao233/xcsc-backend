@@ -10,6 +10,7 @@ import com.atcdi.xcsc.domain.FolderPath;
 import com.atcdi.xcsc.service.IFolderPathService;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -26,8 +27,10 @@ import java.util.List;
 @RestController
 @RequestMapping("/folder")
 public class FolderPathController extends BaseController {
+
     @Autowired
     private IFolderPathService iFolderPathService;
+
 
     /**
      * 查询文件夹列表
@@ -37,6 +40,17 @@ public class FolderPathController extends BaseController {
 //    @Anonymous
     public AjaxResult list(FolderPath folderPath) {
         List<FolderPath> list = iFolderPathService.selectFolderPathList(folderPath);
+        return success(list);
+    }
+
+    /**
+     * 根据公司id查询我的稿件文件夹（无权限）
+     */
+//    @PreAuthorize("@ss.hasPermi('xcsc:folderPath:list')")
+    @GetMapping("/listWithoutPremission")
+//    @Anonymous
+    public AjaxResult listWithoutPremission(FolderPath folderPath) {
+        List<FolderPath> list = iFolderPathService.selectFolderPathListWithoutPremission(folderPath);
         return success(list);
     }
 
@@ -84,6 +98,29 @@ public class FolderPathController extends BaseController {
         return toAjax(iFolderPathService.updateFolderPath(folderPath));
     }
 
+    /**
+     * 查询共享文件夹列表（is_shared=1 且 pid!=0）
+     */
+    @GetMapping("/shared/list")
+    public AjaxResult listByIsShared() {
+        return success(iFolderPathService.selectFolderPathListByIsShared());
+    }
+    /**
+     * 修改文件夹共享状态（is_shared）
+     */
+    @Log(title = "修改文件夹共享状态", businessType = BusinessType.UPDATE)
+//    @PreAuthorize("@ss.hasPermi('xcsc:folderPath:share')")
+    @PutMapping("/shared")
+    public AjaxResult updateShared(@RequestParam("id") Integer id,
+                                   @RequestParam("isShared") Integer isShared) throws Exception {
+        if (id == null) {
+            return error("id不能为空");
+        }
+        if (isShared == null) {
+            return error("isShared不能为空");
+        }
+        return toAjax(iFolderPathService.updateFolderIsShared(id, isShared));
+    }
     /**
      * 删除文件夹
      */

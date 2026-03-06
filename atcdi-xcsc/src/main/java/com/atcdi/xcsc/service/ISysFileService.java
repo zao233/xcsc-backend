@@ -26,6 +26,7 @@ public interface ISysFileService {
      */
     String upload(MultipartFile multipartFile, String filePath, String bucketName);
 
+    String uploadWithoutFileName(MultipartFile multipartFile, String filePath, String bucketName);
 
     FilePathMapping uploadFile(MultipartFile file, String filePath);
     /**

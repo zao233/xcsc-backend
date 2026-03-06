@@ -99,8 +99,8 @@ public interface FilePathMappingMapper {
     * 首页按照时间查询文件列表
      */
     List<FilePathMapping> selectIndexFileList(
-            @Param("companyId") Long companyId,
-            @Param("startTime") Date startTime
+            @Param("companyId") Long companyId
+//            @Param("startTime") Date startTime
     );
 
     /**

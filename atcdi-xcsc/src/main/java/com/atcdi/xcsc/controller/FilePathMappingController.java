@@ -137,21 +137,16 @@ public class FilePathMappingController extends BaseController {
 //    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:indexlist')")
     @GetMapping("/index/list")
     @Anonymous
-    public AjaxResult indexList(
-            @RequestParam(defaultValue = "20") int days,
-            @RequestParam(defaultValue = "20") int limitPerDay) {
+    public AjaxResult indexList(FilePathMapping filePathMapping) {
 
         SysUser user = SecurityUtils.getLoginUser().getUser();
 
         Map<LocalDate, List<FilePathMapping>> map =
-                filePathMappingService.selectIndexFileMap(
-                        days,
-                        limitPerDay,
-                        user
-                );
+                filePathMappingService.selectIndexFileMap(user);
 
         return AjaxResult.success(map);
     }
+
 
     /**
      * 手动出发AI标注

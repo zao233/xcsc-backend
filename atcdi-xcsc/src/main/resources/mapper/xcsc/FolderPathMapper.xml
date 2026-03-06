@@ -150,6 +150,22 @@
         where is_shared = #{isShared}
     </select>
 
+    <!-- 查询共享且非根文件夹（is_shared=1 且 pid!=0） -->
+    <select id="selectSharedNotRootFolders" parameterType="String" resultMap="FolderPathResult">
+        <include refid="selectFolderPathVo"/>
+        where is_shared = 1
+          and pid != '0'
+          and pid != #{shareFolderBizId}
+    </select>
+
+    <!-- 根据 filePath + companyId 查询文件夹 -->
+    <select id="selectFolderPathByFilePathAndCompanyId" resultMap="FolderPathResult">
+        <include refid="selectFolderPathVo"/>
+        where file_path = #{filePath}
+          and company_id = #{companyId}
+        limit 1
+    </select>
+
     <!-- 根据层级查询文件夹 -->
     <select id="selectFolderByLevel" parameterType="Integer" resultMap="FolderPathResult">
         select * from folder_path

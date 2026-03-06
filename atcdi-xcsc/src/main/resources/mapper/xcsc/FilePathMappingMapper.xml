@@ -28,6 +28,8 @@
         <result property="createTime" column="create_time"/>
         <result property="milvusStatus" column="milvus_status"/>
         <result property="coverPath" column="cover_path"/>
+        <result property="articleId" column="article_id"/>
+        <result property="articleStatus" column="article_status"/>
 
     </resultMap>
 
@@ -54,7 +56,9 @@
                update_by,
                milvus_status,
                update_time,
-               cover_path
+               cover_path,
+               article_id,
+               article_status
         from file_path_mapping
     </sql>
 
@@ -123,7 +127,13 @@
             <if test="coverPath != null  and coverPath != ''">and cover_path = #{coverPath}</if>
             <if test="localPath != null  and localPath != ''">and local_path LIKE CONCAT(#{localPath}, '%')</if>
             <if test="annotationStatus != null  and annotationStatus != ''">and annotation_status = #{annotationStatus}</if>
-            <if test="fileName != null and fileName != ''">and file_name like concat('%', #{fileName}, '%')</if>
+            <if test="fileNamekeyWordsList != null and fileNamekeyWordsList.size() > 0">
+                and (
+                <foreach collection="fileNamekeyWordsList" item="kw" separator=" AND ">
+                    file_name LIKE CONCAT('%', #{kw}, '%')
+                </foreach>
+                )
+            </if>
             <if test="createBy != null ">and create_by = #{createBy}</if>
             <if test="updateBy != null ">and update_by = #{updateBy}</if>
             <if test="timeInfo != null">and time_info = #{timeInfo}</if>
@@ -144,14 +154,18 @@
             </if>
             <if test="createStartTime != null and createStartTime != '' and createEndTime != null and createEndTime != ''"> and create_time BETWEEN #{createStartTime} AND #{createEndTime}</if>
             <if test="fileResolution != null and fileResolution != ''">and file_resolution = #{fileResolution}</if>
-            <if test="keyWords != null and keyWords != ''">and (
-                person_names LIKE CONCAT('%', #{keyWords}, '%')
-                OR location_info LIKE CONCAT('%', #{keyWords}, '%')
-                OR event_info LIKE CONCAT('%', #{keyWords}, '%')
-                OR building_names LIKE CONCAT('%', #{keyWords}, '%')
-                OR related_themes LIKE CONCAT('%', #{keyWords}, '%')
-                OR annotation_content LIKE CONCAT('%', #{keyWords}, '%')
-                OR supplement_annotation LIKE CONCAT('%', #{keyWords}, '%')
+            <if test="keyWordsList != null and keyWordsList.size() > 0">and (
+                <foreach collection="keyWordsList" item="kw" separator=" AND ">
+                    (
+                        person_names LIKE CONCAT('%', #{kw}, '%')
+                        OR location_info LIKE CONCAT('%', #{kw}, '%')
+                        OR event_info LIKE CONCAT('%', #{kw}, '%')
+                        OR building_names LIKE CONCAT('%', #{kw}, '%')
+                        OR related_themes LIKE CONCAT('%', #{kw}, '%')
+                        OR annotation_content LIKE CONCAT('%', #{kw}, '%')
+                        OR supplement_annotation LIKE CONCAT('%', #{kw}, '%')
+                    )
+                </foreach>
             )</if>
             <!-- 权限控制过滤（仅当authFolderBizIds非空时生效） -->
             <if test="authFolderBizIds != null and authFolderBizIds.size() > 0">
@@ -169,40 +183,6 @@
         <where>
             <if test="folderId != null  and folderId != ''">and folder_id = #{folderId}</if>
             <if test="id != null  and id != ''">and id = #{id}</if>
-            <if test="minioPath != null  and minioPath != ''">and minio_path = #{minioPath}</if>
-            <if test="coverPath != null  and coverPath != ''">and cover_path = #{coverPath}</if>
-            <if test="localPath != null  and localPath != ''">and local_path LIKE CONCAT(#{localPath}, '%')</if>
-            <if test="annotationStatus != null  and annotationStatus != ''">and annotation_status = #{annotationStatus}</if>
-            <if test="fileName != null and fileName != ''">and file_name like concat('%', #{fileName}, '%')</if>
-            <if test="createBy != null ">and create_by = #{createBy}</if>
-            <if test="updateBy != null ">and update_by = #{updateBy}</if>
-            <if test="timeInfo != null">and time_info = #{timeInfo}</if>
-            <if test="locationInfo != null and locationInfo != ''">and location_info like concat('%', #{locationInfo}, '%')</if>
-            <if test="personNames != null and personNames != ''">and person_names like concat('%', #{personNames}, '%')</if>
-            <if test="buildingNames != null and buildingNames != ''">and building_names like concat('%', #{buildingNames}, '%')</if>
-            <if test="annotationContent != null and annotationContent != ''">and annotation_content like concat('%', #{annotationContent}, '%')</if>
-            <if test="eventInfo != null and eventInfo != ''">and event_info like concat('%', #{eventInfo}, '%')</if>
-            <if test="relatedThemes != null and relatedThemes != ''">and related_themes like concat('%', #{relatedThemes}, '%')</if>
-            <if test="supplementAnnotation != null and supplementAnnotation != ''">and supplement_annotation like concat('%', #{supplementAnnotation}, '%')</if>
-            <if test="fileSize != null">and file_size = #{fileSize}</if>
-            <if test="fileType != null and fileType != ''">and file_type = #{fileType}</if>
-            <if test="fileTypeList != null and fileTypeList.size() > 0">
-                and file_type in
-                <foreach collection="fileTypeList" item="type" open="(" separator="," close=")">
-                    #{type}
-                </foreach>
-            </if>
-            <if test="createStartTime != null and createStartTime != '' and createEndTime != null and createEndTime != ''"> and create_time BETWEEN #{createStartTime} AND #{createEndTime}</if>
-            <if test="fileResolution != null and fileResolution != ''">and file_resolution = #{fileResolution}</if>
-            <if test="keyWords != null and keyWords != ''">and (
-                person_names LIKE CONCAT('%', #{keyWords}, '%')
-                OR location_info LIKE CONCAT('%', #{keyWords}, '%')
-                OR event_info LIKE CONCAT('%', #{keyWords}, '%')
-                OR building_names LIKE CONCAT('%', #{keyWords}, '%')
-                OR related_themes LIKE CONCAT('%', #{keyWords}, '%')
-                OR annotation_content LIKE CONCAT('%', #{keyWords}, '%')
-                OR supplement_annotation LIKE CONCAT('%', #{keyWords}, '%')
-            )</if>
             <if test="authFolderBizIds != null and authFolderBizIds.size() > 0">
                 AND folder_id IN
                 <foreach collection="authFolderBizIds" item="bizId" open="(" separator="," close=")">
@@ -261,11 +241,6 @@
         SELECT f.*
         FROM file_path_mapping f
         JOIN folder_path fd ON f.folder_id = fd.biz_id
-        <where>
-            <if test="startTime != null">
-                f.create_time &gt;= #{startTime}
-            </if>
-        </where>
         ORDER BY f.update_time DESC
     </select>
 
@@ -305,6 +280,8 @@
             <if test="updateTime != null">update_time,</if>
             <if test="milvusStatus != null">milvus_status,</if>
             <if test="coverPath != null">cover_path,</if>
+            <if test="articleId != null">article_id,</if>
+            <if test="articleStatus != null">article_status,</if>
         </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="folderId != null and folderId != ''">#{folderId},</if>
@@ -329,6 +306,8 @@
             <if test="updateTime != null">#{updateTime},</if>
             <if test="milvusStatus != null">#{milvusStatus},</if>
             <if test="coverPath != null">#{coverPath},</if>
+            <if test="articleId != null">#{articleId},</if>
+            <if test="articleStatus != null">#{articleStatus},</if>
         </trim>
     </insert>
 
@@ -358,6 +337,8 @@
                 <if test="item.updateTime != null">update_time,</if>
                 <if test="item.milvusStatus != null">milvus_status,</if>
                 <if test="item.coverPath != null">cover_path,</if>
+                <if test="item.articleId != null">article_id,</if>
+                <if test="item.articleStatus != null">article_status,</if>
             </trim>
             <trim prefix="values (" suffix=")" suffixOverrides=",">
                 <if test="item.folderId != null and item.folderId != ''">#{item.folderId},</if>
@@ -382,6 +363,8 @@
                 <if test="item.updateTime != null">#{item.updateTime},</if>
                 <if test="item.milvusStatus != null">#{item.milvusStatus},</if>
                 <if test="item.coverPath != null">#{item.coverPath},</if>
+                <if test="item.articleId != null">#{item.articleId},</if>
+                <if test="item.articleStatus != null">#{item.articleStatus},</if>
             </trim>
         </foreach>
     </insert>
@@ -410,6 +393,8 @@
             <if test="createBy != null and createBy != ''">create_by = #{createBy},</if>
             <if test="milvusStatus != null">milvus_status = #{milvusStatus},</if>
             <if test="coverPath != null">cover_path = #{coverPath},</if>
+            <if test="articleId != null">article_id = #{articleId},</if>
+            <if test="articleStatus != null">article_status = #{articleStatus},</if>
         </trim>
         where id = #{id}
     </update>

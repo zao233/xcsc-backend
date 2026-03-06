@@ -22,6 +22,27 @@ public interface IFolderPathService {
     FolderPath selectFolderPathById(Long id);
 
     /**
+     * 查询文件夹（不做权限控制）
+     *
+     * @return 匹配的文件夹（无则返回null）
+     */
+    List<FolderPath> selectFolderPathListWithoutPremission(FolderPath folderPath);
+
+    /**
+     * 查询共享文件夹列表（is_shared=1 且 pid!=0）
+     */
+    List<FolderPath> selectFolderPathListByIsShared();
+
+    /**
+     * 修改文件夹共享状态（is_shared）
+     *
+     * @param id 文件夹主键id
+     * @param isShared 是否共享 0/1
+     * @return 受影响行数
+     */
+    int updateFolderIsShared(Integer id, Integer isShared) throws Exception;
+
+    /**
      * 查询文件夹
      *
      * @param bizId 文件夹id

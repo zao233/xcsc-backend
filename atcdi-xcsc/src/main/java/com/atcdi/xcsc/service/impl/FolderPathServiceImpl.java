@@ -49,10 +49,16 @@ public class FolderPathServiceImpl implements IFolderPathService {
     }
 
     @Override
+    public List<FolderPath> selectFolderPathListWithoutPremission(FolderPath folderPath) {
+        return folderPathMapper.selectFolderPathList(folderPath);
+    }
+
+    @Override
     public FolderPath selectFolderPathByBizId(String bizId) {
         return folderPathMapper.selectFolderPathByBizId(bizId);
     }
 
+    //查看文件夹
     @Override
     public List<FolderPath> selectFolderPathList(FolderPath folderPath) {
         // 通用查询核心规则：
@@ -109,6 +115,7 @@ public class FolderPathServiceImpl implements IFolderPathService {
         return new ArrayList<>();
     }
 
+    //新建文件夹
     @Override
     public int insertFolderPath(FolderPath folderPath) throws Exception {
         String username = SecurityUtils.getUsername();
@@ -149,6 +156,7 @@ public class FolderPathServiceImpl implements IFolderPathService {
         return folderPathMapper.insertFolderPath(folderPath);
     }
 
+    //修改文件夹
     @Override
     public int updateFolderPath(FolderPath folderPath) throws Exception {
         String username = SecurityUtils.getUsername();
@@ -164,6 +172,39 @@ public class FolderPathServiceImpl implements IFolderPathService {
         return folderPathMapper.updateFolderPath(folderPath);
     }
 
+    @Override
+    public List<FolderPath> selectFolderPathListByIsShared() {
+        //根据id查共享文件夹TODO改为根据文件名常量
+        FolderPath shareFolder = folderPathMapper.selectFolderPathById((long)0);
+        String shareFolderBizId = shareFolder.getBizId();
+        return folderPathMapper.selectSharedNotRootFolders(shareFolderBizId);
+    }
+
+    @Override
+    public int updateFolderIsShared(Integer id, Integer isShared) throws Exception {
+        String username = SecurityUtils.getUsername();
+        if (id == null) {
+            throw new Exception("id不能为空");
+        }
+        if (isShared == null || !(isShared == 0 || isShared == 1)) {
+            throw new Exception("isShared仅支持0或1");
+        }
+
+        SysUser user = SecurityUtils.getLoginUser().getUser();
+        FolderRoleEnum userRole = FolderRoleEnum.getUserFolderRole(user);
+        if (!(FolderRoleEnum.SUPER_ADMIN == userRole || FolderRoleEnum.STUDIO == userRole)) {
+            log.warn("用户[{}]无文件夹共享状态修改权限，拒绝修改", username);
+            throw new Exception("仅管理员可修改共享状态");
+        }
+
+        FolderPath update = new FolderPath();
+        update.setId(id);
+        update.setIsShared(isShared);
+        update.setUpdateTime(DateUtils.getNowDate());
+        update.setUpdateBy(username);
+        return folderPathMapper.updateFolderPath(update);
+    }
+    //根据bizid删除文件夹
     @Override
     @Transactional
     public int deleteFolderPathByBizIds(String[] bizIds) throws Exception {
@@ -189,6 +230,7 @@ public class FolderPathServiceImpl implements IFolderPathService {
         return folderPathMapper.deleteFolderPathByIds(bizIds);
     }
 
+    //根据id删除文件夹（没用到）
     @Override
     public int deleteFolderPathById(Long id) {
         String username = SecurityUtils.getUsername();
@@ -211,8 +253,8 @@ public class FolderPathServiceImpl implements IFolderPathService {
         return folderPathMapper.deleteFolderPathById(id);
     }
 
-    // ==================== 新增字段相关查询实现 ====================
-
+    // ==================== 新增字段相关查询实现（没用到）====================
+ 
     @Override
     public List<FolderPath> selectFolderPathByCompanyId(Long companyId) {
         FolderPath query = new FolderPath();

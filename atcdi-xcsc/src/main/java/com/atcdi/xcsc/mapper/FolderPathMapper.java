@@ -104,6 +104,11 @@ public interface FolderPathMapper {
     List<FolderPath> selectSharedFolders(Integer isShared);
 
     /**
+     * 查询共享文件夹（is_shared=1 且 pid!=0）
+     */
+    List<FolderPath> selectSharedNotRootFolders(String shareFolderBizId);
+
+    /**
      * 根据层级查询文件夹
      *
      * @param folderLevel 层级 1=板块, 2=分类
