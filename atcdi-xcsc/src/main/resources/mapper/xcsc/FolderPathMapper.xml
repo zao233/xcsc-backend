@@ -150,12 +150,11 @@
         where is_shared = #{isShared}
     </select>
 
-    <!-- 查询共享且非根文件夹（is_shared=1 且 pid!=0） -->
+    <!-- 查询共享且非根文件夹（is_shared=1 且 fold_path!='共享文件夹'） -->
     <select id="selectSharedNotRootFolders" parameterType="String" resultMap="FolderPathResult">
         <include refid="selectFolderPathVo"/>
         where is_shared = 1
-          and pid != '0'
-          and pid != #{shareFolderBizId}
+            and file_path != #{shareFolderName}
     </select>
 
     <!-- 根据 filePath + companyId 查询文件夹 -->

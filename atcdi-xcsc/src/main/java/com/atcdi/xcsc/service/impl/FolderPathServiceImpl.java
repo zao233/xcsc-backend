@@ -174,10 +174,11 @@ public class FolderPathServiceImpl implements IFolderPathService {
 
     @Override
     public List<FolderPath> selectFolderPathListByIsShared() {
-        //根据id查共享文件夹TODO改为根据文件名常量
-        FolderPath shareFolder = folderPathMapper.selectFolderPathById((long)0);
-        String shareFolderBizId = shareFolder.getBizId();
-        return folderPathMapper.selectSharedNotRootFolders(shareFolderBizId);
+        //根据文件名查共享文件夹
+//        FolderPath shareFolder = folderPathMapper.selectFolderPathById((long)0);
+//        String shareFolderBizId = shareFolder.getBizId();
+        String shareFolderName = "共享文件夹";
+        return folderPathMapper.selectSharedNotRootFolders(shareFolderName);
     }
 
     @Override

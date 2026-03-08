@@ -592,6 +592,13 @@ public class FilePathMappingController extends BaseController {
         message.setTempFilePath(tempFilePath);
         message.setFileMappingId(mappingId);
 
+        // 携带当前登录用户快照（Consumer侧拿不到SecurityContext）
+        try {
+            message.setLoginUser(SecurityUtils.getLoginUser().getUser());
+        } catch (Exception ignored) {
+            // 兼容匿名/无登录上下文场景
+        }
+
         // 4. 发送到RabbitMQ（异步处理）
         rabbitTemplate.convertAndSend(FILE_PROCESS_QUEUE, message);
 

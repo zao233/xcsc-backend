@@ -106,7 +106,7 @@ public interface FolderPathMapper {
     /**
      * 查询共享文件夹（is_shared=1 且 pid!=0）
      */
-    List<FolderPath> selectSharedNotRootFolders(String shareFolderBizId);
+    List<FolderPath> selectSharedNotRootFolders(String shareFolderName);
 
     /**
      * 根据层级查询文件夹
