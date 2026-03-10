@@ -176,7 +176,7 @@
             </if>
         </where>
     </select>
-
+ 
     <select id="countFilePathMapping" parameterType="FilePathMapping" resultType="long">
         SELECT COUNT(1)
         FROM file_path_mapping
@@ -192,6 +192,22 @@
         </where>
     </select>
 
+    <!-- 根据部门id统计素材数量：deptId -> folder_path.company_id -> file_path_mapping(folder_id) -->
+    <select id="countFilePathMappingByDeptId" resultType="long">
+        SELECT COUNT(1)
+        FROM file_path_mapping f
+        INNER JOIN folder_path fp ON fp.biz_id = f.folder_id
+        <where>
+            fp.company_id = #{deptId}
+            <if test="authFolderBizIds != null and authFolderBizIds.size() > 0">
+                AND f.folder_id IN
+                <foreach collection="authFolderBizIds" item="bizId" open="(" separator="," close=")">
+                    #{bizId}
+                </foreach>
+            </if>
+        </where>
+    </select>
+ 
     <select id="selectFilePathMappingById" parameterType="Long" resultMap="FilePathMappingResult">
         <include refid="selectFilePathMappingVo"/>
         where id = #{id}

@@ -49,6 +49,13 @@ public interface IFilePathMappingService {
     long countFilePathMapping(FilePathMapping filePathMapping);
 
     /**
+     * 根据部门id统计素材数量（沿用 /file/list 权限过滤逻辑）
+     * 统计口径：部门(deptId) -> 该部门/companyId 归属的所有文件夹 -> file_path_mapping 数量
+     * 超级管理员/STUDIO：不做权限过滤（仍按deptId统计）
+     */
+    long countFilePathMappingByDeptId(Long deptId);
+
+    /**
      * 批量标注效果
      *
      * @return 文件集合

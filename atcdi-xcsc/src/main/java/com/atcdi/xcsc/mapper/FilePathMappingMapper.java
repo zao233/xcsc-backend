@@ -25,6 +25,14 @@ public interface FilePathMappingMapper {
      */
     public FilePathMapping selectFilePathMappingById(Long id);
 
+    /**
+     * 根据部门id统计素材数量
+     * @param deptId 部门id（对应 folder_path.company_id / 用户deptId）
+     * @param authFolderBizIds 当前登录用户可见的文件夹bizId列表（null=不做权限过滤）
+     */
+    long countFilePathMappingByDeptId(@Param("deptId") Long deptId,
+                                     @Param("authFolderBizIds") List<String> authFolderBizIds);
+
     // 按fileId列表+筛选+权限查文件
     List<FilePathMapping> selectFileListByFileIds(
             @Param("filePathMapping") FilePathMapping filePathMapping,

@@ -101,6 +101,16 @@ public class FilePathMappingController extends BaseController {
         return success(count);
     }
 
+    /**
+     * 根据部门ID统计素材数量
+     */
+    @GetMapping("/countByDeptId")
+    @Anonymous
+    public AjaxResult countByDeptId(@RequestParam("deptId") Long deptId) {
+        long count = filePathMappingService.countFilePathMappingByDeptId(deptId);
+        return success(count);
+    }
+
     // 加登录校验 → 收藏是用户专属操作，禁止匿名访问（否则会报“获取不到当前用户”错）
     @GetMapping("/collect/list")
     public AjaxResult collectList(FilePathMapping filePathMapping) {

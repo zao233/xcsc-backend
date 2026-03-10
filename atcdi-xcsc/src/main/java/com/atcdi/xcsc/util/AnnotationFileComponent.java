@@ -34,6 +34,7 @@ public class AnnotationFileComponent {
     private String aiPostUrlSearch;
     @Value(value = "${ai.url_analysis_filename}")
     private String aiPostUrlFilename;
+
     /**
      * 工具方法：获取文件后缀（包含"."，如".jpg"）
      * @param filePath 文件路径或URL
@@ -50,6 +51,7 @@ public class AnnotationFileComponent {
         }
         return "";
     }
+
     /**
      * 定时任务调用批注接口
      */
@@ -58,125 +60,166 @@ public class AnnotationFileComponent {
     }
 
     /**
-     * 批量调用ai接口并且维护状态
+     * 单条调用 ai 接口（标注 + 文件名解析 + 可选人脸）
      *
-     * @param filePathMappingList
-     * @return
+     * <p>返回结构：
+     * <ul>
+     *   <li>annotationAiResult：标注结果（JSON字符串）</li>
+     *   <li>faceAiResult：人脸识别结果（逗号拼接字符串）</li>
+     *   <li>locationInfo / personNames / eventInfo：文件名解析结果</li>
+     *   <li>relatedThemes：相关主题</li>
+     *   <li>error：发生异常时的错误信息</li>
+     * </ul>
      */
-    public Map<Long, Map<String, String>> requestAiCommon(List<FilePathMapping> filePathMappingList) {
-        Map<Long, Map<String, String>> resultMap = new HashMap<>();
+    public Map<String, String> requestAiCommon(FilePathMapping mapping) {
+        Map<String, String> combinedResult = new HashMap<>();
+        if (mapping == null) {
+            combinedResult.put("error", "mapping is null");
+            return combinedResult;
+        }
+
         Set<String> SUPPORTED_IMAGE_SUFFIXES = new HashSet<>(Arrays.asList(
                 "jpg", "jpeg", "png", "bmp", "gif"
         ));
         Set<String> SUPPORTED_DOCUMENT_SUFFIXES = new HashSet<>(Arrays.asList(
                 "docx", "pptx", "pdf"
         ));
-        for (FilePathMapping mapping : filePathMappingList) {
-            // 设置 URI 编码策略
-            DefaultUriBuilderFactory uriBuilderFactory = new DefaultUriBuilderFactory();
-            uriBuilderFactory.setEncodingMode(DefaultUriBuilderFactory.EncodingMode.VALUES_ONLY);
-            restTemplate.setUriTemplateHandler(uriBuilderFactory);
 
-            // todo  文档类型在上一级做自己的处理逻辑 解耦
-            if(SUPPORTED_DOCUMENT_SUFFIXES.contains(mapping.getFileType().toLowerCase())){
+        // 设置 URI 编码策略
+        DefaultUriBuilderFactory uriBuilderFactory = new DefaultUriBuilderFactory();
+        uriBuilderFactory.setEncodingMode(DefaultUriBuilderFactory.EncodingMode.VALUES_ONLY);
+        restTemplate.setUriTemplateHandler(uriBuilderFactory);
+
+        // todo  文档类型在上一级做自己的处理逻辑 解耦
+        if (mapping.getFileType() != null && SUPPORTED_DOCUMENT_SUFFIXES.contains(mapping.getFileType().toLowerCase())) {
+            combinedResult.put("annotationAiResult", "{}");
+            combinedResult.put("faceAiResult", "");
+            combinedResult.put("locationInfo", "");
+            combinedResult.put("personNames", "");
+            combinedResult.put("eventInfo", "");
+            combinedResult.put("relatedThemes", "");
+            return combinedResult;
+        }
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+
+        // 构建带查询参数的URL
+        String urlWithParamsAnnotation = UriComponentsBuilder.fromHttpUrl(aiPostUrlAnnotation)
+                .queryParam("file_url", mapping.getMinioPath())
+                .toUriString();
+
+        String urlWithParamsFilename = UriComponentsBuilder.fromHttpUrl(aiPostUrlFilename)
+                .queryParam("file_name", mapping.getFileName())
+                .toUriString();
+
+        HttpEntity<String> entity = new HttpEntity<>(headers);
+        Object resultAnnotation = null;
+        Object resultRelatedThemes = null;
+        Object resultFace = null;
+        Object resultFilename = null;
+        String annotationStr;
+        String faceStr;
+        String filenameStr;
+
+        try {
+            // 调用自动标注接口
+            ResponseEntity<AjaxResult> responseAnnotation = restTemplate.postForEntity(
+                    urlWithParamsAnnotation, entity, AjaxResult.class);
+            if (SUCCESS == responseAnnotation.getStatusCode().value() && responseAnnotation.getBody() != null) {
+                resultAnnotation = responseAnnotation.getBody().get("data");
+                resultRelatedThemes = responseAnnotation.getBody().get("relatedThemes");
+            }
+
+            // 调用文件名解析接口
+            ResponseEntity<AjaxResult> responseFilename = restTemplate.getForEntity(
+                    urlWithParamsFilename, AjaxResult.class);
+            if (SUCCESS == responseFilename.getStatusCode().value() && responseFilename.getBody() != null) {
+                resultFilename = responseFilename.getBody().get("data");
+            }
+
+            String locationInfoStr = "";
+            String personNamesStr = "";
+            String eventInfoStr = "";
+            if (resultFilename instanceof Map) {
+                Map<String, Object> fileMap = (Map<String, Object>) resultFilename;
+                locationInfoStr = (String) fileMap.getOrDefault("locationInfo", "");
+                personNamesStr = (String) fileMap.getOrDefault("personNames", "");
+                eventInfoStr = (String) fileMap.getOrDefault("eventInfo", "");
+            }
+            String relatedThemesStr = (String) resultRelatedThemes;
+
+            List<String> faceList = new ArrayList<>();
+            String fileTypeLower = mapping.getFileType() == null ? "" : mapping.getFileType().toLowerCase();
+            if (SUPPORTED_IMAGE_SUFFIXES.contains(fileTypeLower)) {
+                // 调用人脸识别接口
+                String urlWithParamsFace = UriComponentsBuilder.fromHttpUrl(aiPostUrlFace)
+                        .queryParam("image_url", mapping.getMinioPath())
+                        .toUriString();
+                ResponseEntity<AjaxResult> responseFace = restTemplate.postForEntity(
+                        urlWithParamsFace, entity, AjaxResult.class);
+                if (SUCCESS == responseFace.getStatusCode().value() && responseFace.getBody() != null) {
+                    AjaxResult ajaxResult = responseFace.getBody();
+                    resultFace = ajaxResult.get("name_lst");
+                    if (resultFace instanceof List<?>) {
+                        faceList = (List<String>) resultFace;
+                    } else {
+                        // 类型不符时的处理（如日志记录）
+                        faceList = Collections.emptyList();
+                        System.err.println("name_lst 不是 List 类型，无法解析名字");
+                    }
+                    System.out.println(faceList);
+                }
+            } else {
+                // 非图片：记录日志，人脸结果返回空字符串
+                faceList = Collections.emptyList();
+                System.out.println("文件：" + mapping.getMinioPath() + "，后缀" + mapping.getFileType() + "不是支持的图片格式，跳过人脸识别接口");
+            }
+
+            try {
+                // 用 ObjectMapper 将 Map 序列化为 JSON 字符串
+                annotationStr = new ObjectMapper().writeValueAsString(resultAnnotation);
+                faceStr = String.join(",", faceList);
+                filenameStr = new ObjectMapper().writeValueAsString(resultFilename);
+            } catch (JsonProcessingException e) {
+                annotationStr = "{}"; // 序列化失败时的默认值
+                faceStr = "{}";
+                filenameStr = "{}";
+            }
+
+            combinedResult.put("annotationAiResult", annotationStr);
+            combinedResult.put("faceAiResult", faceStr);
+            combinedResult.put("locationInfo", locationInfoStr);
+            combinedResult.put("personNames", personNamesStr);
+            combinedResult.put("eventInfo", eventInfoStr);
+            combinedResult.put("relatedThemes", relatedThemesStr);
+
+        } catch (Exception e) {
+            String errorMsg = "调用AI接口失败：" + e.getMessage();
+            combinedResult.put("error", errorMsg);
+            System.err.println("处理文件失败：" + mapping.getMinioPath() + "，错误：" + errorMsg);
+        }
+
+        return combinedResult;
+    }
+
+    /**
+     * 批量调用ai接口并且维护状态（兼容保留：内部逐条调用 {@link #requestAiCommon(FilePathMapping)}）
+     *
+     * @param filePathMappingList 文件列表
+     * @return id -> 标注结果
+     */
+    public Map<Long, Map<String, String>> requestAiCommon(List<FilePathMapping> filePathMappingList) {
+        Map<Long, Map<String, String>> resultMap = new HashMap<>();
+        if (filePathMappingList == null) {
+            return resultMap;
+        }
+        for (FilePathMapping mapping : filePathMappingList) {
+            if (mapping == null) {
                 continue;
             }
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-
-            // 构建带查询参数的URL
-            String urlWithParamsAnnotation = UriComponentsBuilder.fromHttpUrl(aiPostUrlAnnotation)
-                    .queryParam("file_url", mapping.getMinioPath())
-                    .toUriString();
-
-            String urlWithParamsFilename = UriComponentsBuilder.fromHttpUrl(aiPostUrlFilename)
-                    .queryParam("file_name", mapping.getFileName())
-                    .toUriString();
-
-            HttpEntity<String> entity = new HttpEntity<>(headers);
-            Object resultAnnotation = null;
-            Object resultRelatedThemes = null;
-            Object resultFace = null;
-            Object resultFilename = null;
-            String annotationStr;
-            String faceStr;
-            String filenameStr;
-            try {
-                // 调用自动标注接口
-                ResponseEntity<AjaxResult> responseAnnotation = restTemplate.postForEntity(
-                        urlWithParamsAnnotation, entity, AjaxResult.class);
-                if (SUCCESS == responseAnnotation.getStatusCode().value() && responseAnnotation.getBody() != null) {
-                    resultAnnotation = responseAnnotation.getBody().get("data");
-                    resultRelatedThemes = responseAnnotation.getBody().get("relatedThemes");
-                }
-
-                // 调用文件名解析接口
-                ResponseEntity<AjaxResult> responseFilename = restTemplate.getForEntity(
-                        urlWithParamsFilename, AjaxResult.class);
-                if (SUCCESS == responseFilename.getStatusCode().value() && responseFilename.getBody() != null) {
-                    resultFilename = responseFilename.getBody().get("data");
-                }
-
-                Map<String, Object> fileMap = (Map<String, Object>) resultFilename;
-                String locationInfoStr = (String) fileMap.get("locationInfo");
-                String personNamesStr = (String) fileMap.get("personNames");
-                String eventInfoStr = (String) fileMap.get("eventInfo");
-                String relatedThemesStr = (String)resultRelatedThemes;
-                        List<String> faceList = new ArrayList<>();
-                if (SUPPORTED_IMAGE_SUFFIXES.contains(mapping.getFileType())) {
-                    // 调用人脸识别接口
-                    String urlWithParamsFace = UriComponentsBuilder.fromHttpUrl(aiPostUrlFace)
-                            .queryParam("image_url", mapping.getMinioPath())
-                            .toUriString();
-                    ResponseEntity<AjaxResult> responseFace = restTemplate.postForEntity(
-                            urlWithParamsFace, entity, AjaxResult.class);
-                    if (SUCCESS == responseFace.getStatusCode().value() && responseFace.getBody() != null) {
-                        AjaxResult ajaxResult = responseFace.getBody();
-                        resultFace = ajaxResult.get("name_lst");
-                        if (resultFace instanceof List<?>) {
-                            faceList = (List<String>) resultFace;
-                        } else {
-                            // 类型不符时的处理（如日志记录）
-                            faceList = Collections.emptyList();
-                            System.err.println("name_lst 不是 List 类型，无法解析名字");
-                        }
-                        System.out.println(faceList);
-                    }
-                }
-                else {
-                    // 非图片：记录日志，人脸结果返回空字符串
-                    faceList = Collections.emptyList();
-                    System.out.println("文件：" +mapping.getMinioPath() + "，后缀" + mapping.getFileType() + "不是支持的图片格式，跳过人脸识别接口");
-                }
-                try {
-                    // 用 ObjectMapper 将 Map 序列化为 JSON 字符串
-                    annotationStr = new ObjectMapper().writeValueAsString(resultAnnotation);
-                    faceStr = String.join(",", faceList );
-                    filenameStr = new ObjectMapper().writeValueAsString(resultFilename);
-                } catch (JsonProcessingException e) {
-                    annotationStr = "{}"; // 序列化失败时的默认值
-                    faceStr = "{}";
-                    filenameStr = "{}";
-                }
-                // 合并两个结果为Map
-                Map<String, String> combinedResult = new HashMap<>();
-                combinedResult.put("annotationAiResult", annotationStr);
-                combinedResult.put("faceAiResult", faceStr);
-                combinedResult.put("locationInfo", locationInfoStr);
-                combinedResult.put("personNames", personNamesStr);
-                combinedResult.put("eventInfo", eventInfoStr);
-                combinedResult.put("relatedThemes", relatedThemesStr);
-                // 直接存入结果Map（不序列化）
-                resultMap.put(mapping.getId(), combinedResult);
-
-            } catch (Exception e) {
-                // 异常处理：存入包含错误信息的Map
-                Map<String, String> errorMap = new HashMap<>();
-                String errorMsg = "调用AI接口失败：" + e.getMessage();
-                errorMap.put("error", errorMsg);
-                resultMap.put(mapping.getId(), errorMap);
-                System.err.println("处理文件失败：" + mapping.getMinioPath() + "，错误：" + errorMsg);
-            }
+            // getId() 很可能是 long 基本类型，不能与 null 比较
+            resultMap.put(mapping.getId(), requestAiCommon(mapping));
         }
         return resultMap;
     }
@@ -220,10 +263,6 @@ public class AnnotationFileComponent {
                 .map(String::valueOf)
                 .collect(Collectors.toList());
 
-        String searchStr = String.join(",", idStrList);
-        log.info("milvus_search 查询结果：{}", searchStr);
-
-        return searchStr;
+        return String.join(",", idStrList);
     }
-
 }

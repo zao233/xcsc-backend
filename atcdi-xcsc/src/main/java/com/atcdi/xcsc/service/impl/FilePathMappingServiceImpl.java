@@ -1,5 +1,7 @@
 package com.atcdi.xcsc.service.impl;
 
+import org.springframework.aop.framework.AopContext;
+
 import com.atcdi.common.core.domain.entity.SysUser;
 import com.atcdi.common.core.domain.model.LoginUser;
 import com.atcdi.common.utils.DateUtils;
@@ -141,6 +143,16 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
     }
 
     @Override
+    public long countFilePathMappingByDeptId(Long deptId) {
+        if (deptId == null || deptId <= 0) {
+            return 0L;
+        }
+        // 复用 /file/list 的可见权限
+//        List<String> authFolderBizIds = getUserAuthFolderBizIds();
+        return filePathMappingMapper.countFilePathMappingByDeptId(deptId,null);
+    }
+
+    @Override
     public List<FilePathMapping> selectFileListByFileIds(FilePathMapping filePathMapping, List<Long> fileIds) {
         if (CollectionUtils.isEmpty(fileIds)) {
             return List.of();
@@ -202,26 +214,36 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
     @Override
     public List<FilePathMapping> BatchAiAnnotationByFilePathMapping(FilePathMapping filePathMapping){
         List<FilePathMapping> filePathMappingList = filePathMappingMapper.selectFilePathMappingList(filePathMapping);
-        // 调用ai接口 进行标注
-        Map<Long, Map<String, String>> map = annotationFileComponent.requestAiCommon(filePathMappingList);
-        // 逐条更新，每次更新都用一个新的、独立的小事务
-        for (Map.Entry<Long, Map<String, String>> entry : map.entrySet()) {
-            Long key = entry.getKey();    // 获取键
-            Map<String, String> value = entry.getValue();  // 获取值
-            System.out.println(value);
+
+        // 按文件逐条调用AI并落库：即使中途被打断，已处理的记录也会已提交
+        for (FilePathMapping item : filePathMappingList) {
+            if (item == null) {
+                continue;
+            }
+
+            // 单条调用ai接口 进行标注
+            Map<String, String> value = annotationFileComponent.requestAiCommon(item);
+            if (value == null) {
+                continue;
+            }
+
+            // 如果AI调用失败：跳过本条（也可在此处将状态标记为失败）
+            if (value.containsKey("error")) {
+                log.warn("AI标注失败，id={}, error={}", item.getId(), value.get("error"));
+                continue;
+            }
+
             String annotation = value.get("annotationAiResult");
             String facelist = value.get("faceAiResult");
             String locationInfo = value.get("locationInfo");
             String personNames = value.get("personNames");
             String eventInfo = value.get("eventInfo");
             String relatedThemes = value.get("relatedThemes");
-            FilePathMapping mapping = new FilePathMapping();
-            mapping.setId(key);
-            mapping.setAnnotationContent(annotation);
 
+            FilePathMapping mapping = new FilePathMapping();
+            mapping.setId(item.getId());
+            mapping.setAnnotationContent(annotation);
             mapping.setLocationInfo(locationInfo);
-            mapping.setPersonNames(facelist);
-            System.out.println("personNames"+personNames+"facelist"+facelist);
 
             String pn = personNames == null ? "" : personNames.trim(); // 统一处理null和空格
             String fl = facelist == null ? "" : facelist.trim();
@@ -235,24 +257,23 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
             } else {
                 finalPersonNames = pn + "," + fl;
             }
-            System.out.println("finalPersonNames："+finalPersonNames);
             mapping.setPersonNames(finalPersonNames);
-//            if(personNames!="" && facelist!="") {
-//                mapping.setPersonNames(personNames + "," + facelist);
-//            }
-//            else{
-//                mapping.setPersonNames(facelist);
-//            }
+
             mapping.setEventInfo(eventInfo);
             String rt = relatedThemes == null ? "" : relatedThemes.trim();
+            if ("null".equalsIgnoreCase(rt)) {
+                rt = "";
+            }
             mapping.setRelatedThemes(rt);
 
             mapping.setAnnotationStatus("1");
             mapping.setUpdateBy("AI");
             mapping.setUpdateTime(new Date());
+
             // 使用新事务更新单条记录
             this.updateOneRecordInNewTransaction(mapping);
         }
+
         return filePathMappingMapper.selectFilePathMappingList(filePathMapping);
     }
 
