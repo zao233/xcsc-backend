@@ -91,15 +91,15 @@ public class AnnotationFileComponent {
         restTemplate.setUriTemplateHandler(uriBuilderFactory);
 
         // todo  文档类型在上一级做自己的处理逻辑 解耦
-        if (mapping.getFileType() != null && SUPPORTED_DOCUMENT_SUFFIXES.contains(mapping.getFileType().toLowerCase())) {
-            combinedResult.put("annotationAiResult", "{}");
-            combinedResult.put("faceAiResult", "");
-            combinedResult.put("locationInfo", "");
-            combinedResult.put("personNames", "");
-            combinedResult.put("eventInfo", "");
-            combinedResult.put("relatedThemes", "");
-            return combinedResult;
-        }
+//        if (mapping.getFileType() != null && SUPPORTED_DOCUMENT_SUFFIXES.contains(mapping.getFileType().toLowerCase())) {
+//            combinedResult.put("annotationAiResult", "{}");
+//            combinedResult.put("faceAiResult", "");
+//            combinedResult.put("locationInfo", "");
+//            combinedResult.put("personNames", "");
+//            combinedResult.put("eventInfo", "");
+//            combinedResult.put("relatedThemes", "");
+//            return combinedResult;
+//        }
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);

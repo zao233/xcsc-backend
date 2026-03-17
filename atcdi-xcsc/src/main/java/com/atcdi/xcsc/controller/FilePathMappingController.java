@@ -344,6 +344,24 @@ public class FilePathMappingController extends BaseController {
             return AjaxResult.error(HttpStatus.WARN, "分块索引和总分块数不能为空");
         }
 
+        // ========== 1.1 上传文件类型限制（按 fileName 后缀校验） ==========
+        // 分块上传时，fileChunk 的 originalFilename 通常是 blob/part，需以前端传入的 fileName 为准
+        String effectiveFileName = StringUtils.isNotEmpty(fileName) ? fileName : fileChunk.getOriginalFilename();
+        if (StringUtils.isEmpty(effectiveFileName)) {
+            return AjaxResult.error(HttpStatus.WARN, "文件名不能为空，无法校验文件类型");
+        }
+        String lowerName = effectiveFileName.toLowerCase(Locale.ROOT);
+        // 允许的扩展名（如需调整，建议后续抽到 UploadConfig/application.yml）
+        Set<String> allowedExt = new HashSet<>(Arrays.asList(
+                ".jpg", ".jpeg", ".png", ".bmp", ".gif",
+                ".mp4", ".mov", ".avi", ".mkv", ".m4v", ".flv",".docx",".doc",".pdf",".pptx"
+        ));
+        boolean allowed = allowedExt.stream().anyMatch(lowerName::endsWith);
+        if (!allowed) {
+            return AjaxResult.error(HttpStatus.WARN,
+                    "不支持的文件类型：" + effectiveFileName + "，仅允许：" + String.join(",", allowedExt));
+        }
+
         // ========== 2. 路径与文件对象构建 ==========
         // 构建分块目录（绝对路径，无相对路径）
         File chunkDir = new File(uploadConfig.getTempUploadDir(), fileHash);

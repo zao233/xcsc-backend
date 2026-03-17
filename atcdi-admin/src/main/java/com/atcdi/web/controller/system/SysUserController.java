@@ -148,7 +148,8 @@ public class SysUserController extends BaseController
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
-        user.setPassword(SecurityUtils.encryptPassword(user.getPassword()));
+        // 新增用户时前端密码为 RSA 加密串，这里必须先解密再 BCrypt 加密入库
+        user.setPassword(SecurityUtils.encryptPassword(decryptPwd));
         return toAjax(userService.insertUser(user));
     }
 

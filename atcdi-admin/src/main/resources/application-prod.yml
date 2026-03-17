@@ -60,3 +60,10 @@ spring:
                 wall:
                     config:
                         multi-statement-allow: true
+
+# 生产环境禁用 OpenAPI/Swagger 文档暴露（修复 Swagger 信息泄露）
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

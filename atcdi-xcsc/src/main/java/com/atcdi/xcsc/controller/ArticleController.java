@@ -4,11 +4,10 @@ import java.io.File;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 import com.atcdi.common.core.domain.model.LoginUser;
+import com.atcdi.common.utils.file.UploadFileValidateUtils;
 import com.atcdi.xcsc.domain.FilePathMapping;
 import com.atcdi.xcsc.domain.FolderPath;
 import com.atcdi.xcsc.mapper.FilePathMappingMapper;
@@ -89,11 +88,12 @@ public class ArticleController extends BaseController
             return ResponseEntity.ok(result);
         }
 
-        // 3. 校验：文件类型是否为图片
-        String contentType = file.getContentType();
-        if (contentType == null || !contentType.startsWith("image/")) {
+        // 3. 校验：文件类型是否为图片（后缀 + Content-Type 双校验）
+        if (!UploadFileValidateUtils.isImage(file)) {
+            String contentType = file.getContentType();
             result.put("errno", 1);
-            result.put("message", "文件类型错误，仅支持jpg/png/jpeg格式图片");
+            result.put("message", "文件类型错误，仅支持图片文件(jpg/jpeg/png/gif/bmp)"
+                    + (contentType == null ? "" : "，当前Content-Type=" + contentType));
             return ResponseEntity.ok(result);
         }
 
@@ -106,7 +106,7 @@ public class ArticleController extends BaseController
 
         try {
             // 执行文件上传，获取完整可访问URL
-            String imgFullUrl = sysFileService.uploadWithoutFileName(file, "", bucketName);
+            String imgFullUrl = sysFileService.upload(file, "", bucketName);
 
             // 构造成功格式：errno=0 + data对象（包含url/alt/href）
             result.put("errno", 0); // 数字类型
@@ -236,13 +236,22 @@ public class ArticleController extends BaseController
         article.setApprover(reviewer);
         article.setCreateBy(loginUser.getUsername());
 
-        //封面图
+        // 封面图：必须是图片
         if (file != null && !file.isEmpty()) {
+            if (!UploadFileValidateUtils.isImage(file)) {
+                String coverType = file.getContentType();
+                return AjaxResult.error("封面图仅支持图片(jpg/jpeg/png/gif/bmp)" + (coverType == null ? "" : "，当前Content-Type=" + coverType));
+            }
             String columnOrnamentUrl = sysFileService.upload(file, "column-ornament", "article-image");
             article.setColumnOrnamentUrl(columnOrnamentUrl);
         }
-        //附件
+
+        // 附件：必须是 doc/docx（后缀 + Content-Type 双校验）
         if (attachment != null && !attachment.isEmpty()) {
+            if (!UploadFileValidateUtils.isDocOrDocx(attachment)) {
+                String attType = attachment.getContentType();
+                return AjaxResult.error("附件仅支持doc/docx" + (attType == null ? "" : "，当前Content-Type=" + attType));
+            }
             String attachmentUrl = sysFileService.upload(attachment, "attachment", "article-image");
             article.setAttachmentUrl(attachmentUrl);
         }
@@ -254,12 +263,15 @@ public class ArticleController extends BaseController
 //                }
 //            }
 //        }
-
+        // 审核凭证：必传，且必须是图片或pdf
         if (auditVoucher == null || auditVoucher.isEmpty()) {
             return AjaxResult.error("auditVoucher不能为空");
         }
+        if (!UploadFileValidateUtils.isPdfOrImage(auditVoucher)) {
+            String voucherType = auditVoucher.getContentType();
+            return AjaxResult.error("审核凭证仅支持图片或PDF" + (voucherType == null ? "" : "，当前Content-Type=" + voucherType));
+        }
 
-        //审核凭证
         String auditVoucherUrl = sysFileService.upload(auditVoucher, "audit-voucher", "article-image");
         article.setAuditVoucherUrl(auditVoucherUrl);
 
@@ -303,26 +315,46 @@ public class ArticleController extends BaseController
         // 兼容旧字段：reviewer 仍写入 approver
         article.setApprover(reviewer);
 
+        // 封面图：必须是图片
         if (file != null && !file.isEmpty()) {
+            if (!UploadFileValidateUtils.isImage(file)) {
+                String coverType = file.getContentType();
+                return AjaxResult.error("封面图仅支持图片(jpg/jpeg/png/gif/bmp)" + (coverType == null ? "" : "，当前Content-Type=" + coverType));
+            }
             String columnOrnamentUrl = sysFileService.upload(file, "column-ornament", "article-image");
             article.setColumnOrnamentUrl(columnOrnamentUrl);
         }
+
+        // 附件：必须是 doc/docx（后缀 + Content-Type 双校验）
         if (attachment != null && !attachment.isEmpty()) {
+            if (!UploadFileValidateUtils.isDocOrDocx(attachment)) {
+                String attType = attachment.getContentType();
+                return AjaxResult.error("附件仅支持doc/docx" + (attType == null ? "" : "，当前Content-Type=" + attType));
+            }
             String attachmentUrl = sysFileService.upload(attachment, "attachment", "article-image");
             article.setAttachmentUrl(attachmentUrl);
         }
 
+        // 正文图片：必须是图片
         if (batchImages != null && batchImages.length > 0) {
             for (MultipartFile batchImage : batchImages) {
                 if (batchImage != null && !batchImage.isEmpty()) {
+                    if (!UploadFileValidateUtils.isImage(batchImage)) {
+                        String imgType = batchImage.getContentType();
+                        return AjaxResult.error("正文图片仅支持图片(jpg/jpeg/png/gif/bmp)" + (imgType == null ? "" : "，当前Content-Type=" + imgType));
+                    }
                     sysFileService.upload(batchImage, "batch-image", "article-image");
                 }
             }
         }
 
-        // 必传：auditVoucher
+        // 必传：auditVoucher，且必须是图片或pdf
         if (auditVoucher == null || auditVoucher.isEmpty()) {
             return AjaxResult.error("auditVoucher不能为空");
+        }
+        if (!UploadFileValidateUtils.isPdfOrImage(auditVoucher)) {
+            String voucherType = auditVoucher.getContentType();
+            return AjaxResult.error("审核凭证仅支持图片或PDF" + (voucherType == null ? "" : "，当前Content-Type=" + voucherType));
         }
         String auditVoucherUrl = sysFileService.upload(auditVoucher, "audit-voucher", "article-image");
         article.setAuditVoucherUrl(auditVoucherUrl);

@@ -5,10 +5,14 @@ import com.atcdi.common.core.domain.AjaxResult;
 import com.atcdi.xcsc.service.ISysFileService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 
@@ -64,8 +68,8 @@ public class FileController extends BaseController {
     }
 
     /**
-     * @param filePath 文件固定路径
-     * @return
+     * 获取带时效签名的临时预览URL。
+     * @param filePath 桶内对象Key（不是完整http地址）
      */
     @GetMapping("/getPreviewUrl")
     public AjaxResult getPreviewUrl(@RequestParam String filePath) {

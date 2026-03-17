@@ -221,6 +221,28 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
                 continue;
             }
 
+            // 仅处理图片/视频格式，其它格式直接跳过
+            String filePath = item.getLocalPath();
+            if (filePath == null || filePath.trim().isEmpty()) {
+                filePath = item.getMinioPath();
+            }
+            if (filePath == null || filePath.trim().isEmpty()) {
+                filePath = item.getFileName();
+            }
+            String ext = null;
+            if (filePath != null) {
+                int dotIdx = filePath.lastIndexOf('.');
+                if (dotIdx >= 0 && dotIdx < filePath.length() - 1) {
+                    ext = filePath.substring(dotIdx + 1).trim().toLowerCase();
+                }
+            }
+            if (ext == null || !("jpg".equals(ext) || "jpeg".equals(ext) || "png".equals(ext) || "gif".equals(ext)
+                    || "mp4".equals(ext) || "mov".equals(ext) || "avi".equals(ext) || "mkv".equals(ext)
+                    || "flv".equals(ext) || "m4v".equals(ext))) {
+                log.warn("id={}类型为{},跳过标注", item.getId(),ext);
+                continue;
+            }
+
             // 单条调用ai接口 进行标注
             Map<String, String> value = annotationFileComponent.requestAiCommon(item);
             if (value == null) {
@@ -533,7 +555,9 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
         if (user.isAdmin()) {
             return FolderRoleEnum.SUPER_ADMIN;
         }
-        if (user.getRoles().stream().anyMatch(role -> "STUDIO".equals(role.getRoleKey()))) {
+        String roleKey = user.getRoles().get(0).getRoleKey();
+        if (user.getRoles().stream().anyMatch(role -> "studio".equals(role.getRoleKey()))) {
+//        if (user.getRoles().get(0).getRoleKey().equals("STUDIO")) {
             return FolderRoleEnum.STUDIO;
         }
         return FolderRoleEnum.SUB_COMPANY; // 普通用户（子公司

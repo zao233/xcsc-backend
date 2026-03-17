@@ -266,6 +266,45 @@ public class MinioSysFileServiceImpl implements ISysFileService {
 
     }
 
+
+    /**
+     * 判断对象是否存在（存在返回true；不存在返回false；其他异常继续抛出）
+     */
+    private boolean objectExists(String bucketName, String objectName) {
+        try {
+            minioClient.statObject(StatObjectArgs.builder()
+                    .bucket(bucketName)
+                    .object(objectName)
+                    .build());
+            return true;
+        } catch (io.minio.errors.ErrorResponseException e) {
+            // NoSuchKey / NoSuchObject 表示对象不存在
+            if (e.errorResponse() != null && "NoSuchKey".equalsIgnoreCase(e.errorResponse().code())) {
+                return false;
+            }
+            throw new RuntimeException("检查MinIO对象是否存在失败：" + e.getMessage(), e);
+        } catch (Exception e) {
+            throw new RuntimeException("检查MinIO对象是否存在失败：" + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * 将唯一标识追加到文件名后（保留原扩展名），仅用于MinIO对象名区分。
+     * 例：a.pdf + 123 => a_123.pdf
+     */
+    private String appendUniqueIdToFilename(String originalFilename, String uniqueId) {
+        if (StringUtils.isBlank(originalFilename)) {
+            return uniqueId;
+        }
+        String decoded = URLDecoder.decode(originalFilename, StandardCharsets.UTF_8);
+        int lastDotIndex = decoded.lastIndexOf('.');
+        if (lastDotIndex > 0 && lastDotIndex < decoded.length() - 1) {
+            String prefix = decoded.substring(0, lastDotIndex);
+            String suffix = decoded.substring(lastDotIndex); // 含.
+            return prefix + "_" + uniqueId + suffix;
+        }
+        return decoded + "_" + uniqueId;
+    }
     /**
      * 上传minio的公共方法
      *
@@ -280,7 +319,15 @@ public class MinioSysFileServiceImpl implements ISysFileService {
         }
         String fileName;
         fileName = URLDecoder.decode(file.getOriginalFilename(), StandardCharsets.UTF_8);
+        // 给对象名追加时间戳，避免同名覆盖；前端展示仍使用原文件名
+        fileName = appendUniqueIdToFilename(fileName, String.valueOf(System.currentTimeMillis()));
         fileName = StrUtil.format("{}/{}", filePath, fileName);
+
+        // 同一目录下文件名唯一：存在则拒绝上传，禁止覆盖
+        if (objectExists(bucketName, fileName)) {
+            throw new RuntimeException("同一目录下已存在同名文件，禁止覆盖：" + fileName);
+        }
+
         InputStream in = null;
         try {
             in = file.getInputStream();
@@ -309,47 +356,47 @@ public class MinioSysFileServiceImpl implements ISysFileService {
      * @param bucketName 桶名
      * @return
      */
-    private String uploadWithUUID(MultipartFile file, String filePath, String bucketName) {
-        if (Objects.isNull(file)) {
-            return StrUtil.EMPTY;
-        }
-        String fileName;
-        // 解码原始文件名
-        fileName = URLDecoder.decode(file.getOriginalFilename(), StandardCharsets.UTF_8);
-        // 核心修改：在原文件名前/后拼接UUID（这里选择在文件名和后缀之间加UUID）
-
-        // 拆分文件名和后缀
-        int lastDotIndex = fileName.lastIndexOf(".");
-        if (lastDotIndex > 0) {
-            // 有后缀：原文件名前缀 + UUID + 后缀
-            fileName = fileName.substring(0, lastDotIndex) + "_" + UUID.randomUUID() + fileName.substring(lastDotIndex);
-        } else {
-            // 无后缀：直接拼接UUID
-            fileName = fileName + "_" + UUID.randomUUID();
-        }
-
-        // 拼接文件路径
-        fileName = StrUtil.format("{}/{}", filePath, fileName);
-
-        InputStream in = null;
-        try {
-            in = file.getInputStream();
-            minioClient.putObject(PutObjectArgs.builder()
-                    .bucket(bucketName)
-                    .object(fileName)
-                    .stream(in, in.available(), -1)
-                    .contentType(file.getContentType())
-                    .build()
-            );
-        } catch (Exception e) {
-            e.printStackTrace();
-        } finally {
-            IOUtils.closeQuietly(in);
-        }
-        String previewUrl = getUrlCommon(fileName, bucketName);
-        String newPreviewUrl = StringUtils.substringBefore(previewUrl, "?").replace(minioConfig.getUrl(), minioConfig.getPublicUrl());
-        return URLDecoder.decode(newPreviewUrl, StandardCharsets.UTF_8);
-    }
+//    private String uploadWithUUID(MultipartFile file, String filePath, String bucketName) {
+//        if (Objects.isNull(file)) {
+//            return StrUtil.EMPTY;
+//        }
+//        String fileName;
+//        // 解码原始文件名
+//        fileName = URLDecoder.decode(file.getOriginalFilename(), StandardCharsets.UTF_8);
+//        // 核心修改：在原文件名前/后拼接UUID（这里选择在文件名和后缀之间加UUID）
+//
+//        // 拆分文件名和后缀
+//        int lastDotIndex = fileName.lastIndexOf(".");
+//        if (lastDotIndex > 0) {
+//            // 有后缀：原文件名前缀 + UUID + 后缀
+//            fileName = fileName.substring(0, lastDotIndex) + "_" + UUID.randomUUID() + fileName.substring(lastDotIndex);
+//        } else {
+//            // 无后缀：直接拼接UUID
+//            fileName = fileName + "_" + UUID.randomUUID();
+//        }
+//
+//        // 拼接文件路径
+//        fileName = StrUtil.format("{}/{}", filePath, fileName);
+//
+//        InputStream in = null;
+//        try {
+//            in = file.getInputStream();
+//            minioClient.putObject(PutObjectArgs.builder()
+//                    .bucket(bucketName)
+//                    .object(fileName)
+//                    .stream(in, in.available(), -1)
+//                    .contentType(file.getContentType())
+//                    .build()
+//            );
+//        } catch (Exception e) {
+//            e.printStackTrace();
+//        } finally {
+//            IOUtils.closeQuietly(in);
+//        }
+//        String previewUrl = getUrlCommon(fileName, bucketName);
+//        String newPreviewUrl = StringUtils.substringBefore(previewUrl, "?").replace(minioConfig.getUrl(), minioConfig.getPublicUrl());
+//        return URLDecoder.decode(newPreviewUrl, StandardCharsets.UTF_8);
+//    }
 
     /**
      * description: 通用上传文件（稿件系统用，只上传文件和图片【封面图 稿件配图 审核凭证 附件】）
@@ -370,12 +417,12 @@ public class MinioSysFileServiceImpl implements ISysFileService {
      * @param file
      * @return: java.lang.String
      */
-    public String uploadWithoutFileName(MultipartFile file, String filePath, String bucketName) {
-        String previewUrl = uploadWithUUID(file, filePath, bucketName);
-        // 替换成公网访问地址
-        String newPreviewUrl = StringUtils.substringBefore(previewUrl, "?").replace(minioConfig.getUrl(), minioConfig.getPublicUrl());
-        return newPreviewUrl;
-    }
+//    public String uploadWithoutFileName(MultipartFile file, String filePath, String bucketName) {
+//        String previewUrl = uploadWithUUID(file, filePath, bucketName);
+//        // 替换成公网访问地址
+//        String newPreviewUrl = StringUtils.substringBefore(previewUrl, "?").replace(minioConfig.getUrl(), minioConfig.getPublicUrl());
+//        return newPreviewUrl;
+//    }
 
 
 
@@ -461,7 +508,17 @@ public class MinioSysFileServiceImpl implements ISysFileService {
             boolean isImage = isImageFile(message.getOriginalFilename(), message.getContentType());
             boolean needTranscode = false;
             String coverAccessUrl = null;
-            String targetFilePath = message.getFolderPath() + "/" + message.getOriginalFilename();
+            // 原始文件名用于前端展示
+            String originalFilename = message.getOriginalFilename();
+            // 生成唯一标识，仅用于MinIO对象名区分（不影响前端展示名）
+            String uniqueId = String.valueOf(System.currentTimeMillis());
+            String minioObjectFilename = appendUniqueIdToFilename(originalFilename, uniqueId);
+            String targetFilePath = message.getFolderPath() + "/" + minioObjectFilename;
+
+            // 同一目录下文件名唯一：按“最终写入MinIO的对象名”判断，存在则拒绝上传，禁止覆盖
+            if (objectExists(bucketName, targetFilePath)) {
+                throw new RuntimeException("MinIO中已存在同名对象，禁止覆盖：" + targetFilePath);
+            }
 
             // 3. 视频处理
             if (isVideo) {
@@ -821,12 +878,14 @@ public class MinioSysFileServiceImpl implements ISysFileService {
      * 上传缩略图/封面至MinIO的cover桶
      */
     public String uploadThumbToMinIO(File thumbFile, String thumbFileName) throws Exception {
+        // 追加时间戳，避免封面/缩略图对象名冲突
+        String finalThumbFileName = appendUniqueIdToFilename(thumbFileName, String.valueOf(System.currentTimeMillis()));
         try (FileInputStream thumbInputStream = new FileInputStream(thumbFile)) {
             long thumbFileSize = thumbFile.length();
             PutObjectArgs.Builder thumbPutBuilder = PutObjectArgs.builder()
                     .bucket(coverBucketName)
-                    .object(thumbFileName)
-                    .contentType(getThumbContentType(thumbFileName));
+                    .object(finalThumbFileName)
+                    .contentType(getThumbContentType(finalThumbFileName));
 
             // 适配MinIO分块大小（缩略图/封面通常很小，单块上传）
             if (thumbFileSize > MINIO_MIN_PART_SIZE) {
@@ -837,7 +896,7 @@ public class MinioSysFileServiceImpl implements ISysFileService {
 
             minioClient.putObject(thumbPutBuilder.build());
             // 生成缩略图/封面访问地址
-            String thumbAccessUrl = "http://172.16.133.149:9000/" + coverBucketName + "/" + thumbFileName;
+            String thumbAccessUrl = "http://172.16.133.149:9000/" + coverBucketName + "/" + finalThumbFileName;
             System.out.println("缩略图/封面访问地址：" + thumbAccessUrl);
             return thumbAccessUrl;
         }
