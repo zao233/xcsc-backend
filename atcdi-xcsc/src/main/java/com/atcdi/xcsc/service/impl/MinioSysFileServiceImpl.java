@@ -70,13 +70,13 @@ public class MinioSysFileServiceImpl implements ISysFileService {
     // 临时文件目录
     private String tempDir =System.getProperty("user.dir") + File.separator + "minio_upload_temp";;
 
-    // 支持的视频格式（通过文件后缀判断，也可结合 ContentType）
+    // 支持的视频格式（统一复用 MimeTypeUtils，避免散落白名单常量）
     private static final List<String> SUPPORTED_VIDEO_SUFFIX = Arrays.asList(
-            "mp4", "avi", "mov", "flv", "mkv", "wmv", "rmvb", "m4v"
+            com.atcdi.common.utils.file.MimeTypeUtils.VIDEO_EXTENSION
     );
-    // 支持的图片后缀
+    // 支持的图片后缀（统一复用 MimeTypeUtils，避免散落白名单常量）
     private static final List<String> SUPPORTED_IMAGE_SUFFIX = Arrays.asList(
-            "jpg", "jpeg", "png", "gif", "bmp"
+            com.atcdi.common.utils.file.MimeTypeUtils.IMAGE_EXTENSION
     );
     // 自定义临时目录（避免Tomcat临时文件清理问题）
     private static final String CUSTOM_TEMP_DIR = System.getProperty("user.dir") + File.separator + "minio_upload_temp";

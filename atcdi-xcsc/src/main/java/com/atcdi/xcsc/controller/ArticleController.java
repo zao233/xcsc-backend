@@ -289,6 +289,23 @@ public class ArticleController extends BaseController
     }
 
     /**
+     * 仅修改稿件标题和正文（轻量更新）
+     */
+    @Log(title = "稿件", businessType = BusinessType.UPDATE)
+    @PutMapping("/content")
+    public AjaxResult updateContentAndTitle(@RequestBody Article article)
+    {
+        if (article == null || article.getId() == null) {
+            return AjaxResult.error("id不能为空");
+        }
+        Article update = new Article();
+        update.setId(article.getId());
+        update.setTitle(article.getTitle());
+        update.setContent(article.getContent());
+        return toAjax(articleService.updateArticle(update));
+    }
+
+    /**
      * 修改稿件
      */
 //    @PreAuthorize("@ss.hasPermi('system:article:edit')")

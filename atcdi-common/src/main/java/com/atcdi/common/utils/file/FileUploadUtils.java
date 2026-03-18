@@ -3,7 +3,11 @@ package com.atcdi.common.utils.file;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Paths;
+import java.util.Locale;
 import java.util.Objects;
+
+import com.atcdi.common.constant.HttpStatus;
+import com.atcdi.common.core.domain.AjaxResult;
 import org.apache.commons.io.FilenameUtils;
 import org.springframework.web.multipart.MultipartFile;
 import com.atcdi.common.config.AtcdiConfig;
@@ -14,6 +18,8 @@ import com.atcdi.common.exception.file.InvalidExtensionException;
 import com.atcdi.common.utils.DateUtils;
 import com.atcdi.common.utils.StringUtils;
 import com.atcdi.common.utils.uuid.Seq;
+
+import static com.atcdi.common.utils.file.UploadFileValidateUtils.getLowerExt;
 
 /**
  * 文件上传工具类
@@ -228,5 +234,60 @@ public class FileUploadUtils
             extension = MimeTypeUtils.getExtension(Objects.requireNonNull(file.getContentType()));
         }
         return extension;
+    }
+
+    public static final AjaxResult validateChunkMergeWhitelist(String fileName, String contentType) {
+        if (StringUtils.isEmpty(fileName)) {
+            return AjaxResult.error(HttpStatus.WARN, "文件名不能为空，无法校验文件类型");
+        }
+
+        // 1. 获取文件后缀（小写）
+        String ext = getLowerExt(fileName);
+
+        // 2. 后缀白名单校验
+        if (!FileUploadUtils.isAllowedExtension(ext, MimeTypeUtils.DEFAULT_ALLOWED_EXTENSION)) {
+            return AjaxResult.error(HttpStatus.WARN,
+                    "不支持的文件类型：" + fileName + "，仅允许：" + String.join(",", MimeTypeUtils.DEFAULT_ALLOWED_EXTENSION));
+        }
+
+        // 3. contentType 非空校验
+        if (StringUtils.isEmpty(contentType)) {
+            return AjaxResult.error(HttpStatus.WARN, "contentType 不能为空，无法校验文件类型");
+        }
+        String ct = contentType.toLowerCase(Locale.ROOT);
+
+        // 4. 【完整版精确匹配】后缀 ↔ Content-Type 一一对应校验
+        boolean isValidContentType = switch (ext) {
+            // 图片
+            case "jpeg", "jpg" -> "image/jpeg".equals(ct);
+            case "png" -> "image/png".equals(ct);
+            case "bmp" -> "image/bmp".equals(ct);
+            case "gif" -> "image/gif".equals(ct);
+
+            // 视频
+            case "mp4" -> "video/mp4".equals(ct);
+            case "mov" -> "video/quicktime".equals(ct);
+            case "avi" -> "video/x-msvideo".equals(ct);
+            case "mkv" -> "video/x-matroska".equals(ct);
+            case "flv" -> "video/x-flv".equals(ct);
+            case "m4v" -> "video/x-m4v".equals(ct);
+
+            // 文档
+            case "doc" -> "application/msword".equals(ct);
+            case "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document".equals(ct);
+            case "pdf" -> "application/pdf".equals(ct);
+            case "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation".equals(ct);
+
+            // 不支持的后缀
+            default -> false;
+        };
+
+        if (!isValidContentType) {
+            return AjaxResult.error(HttpStatus.WARN,
+                    "文件类型不匹配：后缀=" + ext + "，Content-Type=" + contentType);
+        }
+
+        // 全部校验通过
+        return null;
     }
 }

@@ -8,7 +8,10 @@ import com.atcdi.common.core.domain.AjaxResult;
 import com.atcdi.common.core.domain.entity.SysUser;
 import com.atcdi.common.core.domain.model.LoginUser;
 import com.atcdi.common.enums.BusinessType;
+import com.atcdi.common.exception.ServiceException;
 import com.atcdi.common.utils.SecurityUtils;
+import com.atcdi.common.utils.file.FileUploadUtils;
+import com.atcdi.common.utils.file.MimeTypeUtils;
 import com.atcdi.common.utils.poi.ExcelUtil;
 import com.atcdi.xcsc.domain.FileCollection;
 import com.atcdi.xcsc.domain.FilePathMapping;
@@ -37,6 +40,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.*;
 import java.util.stream.Collectors;
+import static com.atcdi.common.utils.file.FileUploadUtils.validateChunkMergeWhitelist;
+import static com.atcdi.common.utils.file.UploadFileValidateUtils.getLowerExt;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
@@ -254,7 +259,7 @@ public class FilePathMappingController extends BaseController {
      * @param file 文件
      * @return 格式化时间（yyyy-MM-dd HH:mm:ss）
      */
-    public static String getCaptureTime(MultipartFile file ,String lastModifiedTime) {
+    private static String getCaptureTime(MultipartFile file ,String lastModifiedTime) {
         if (file == null || file.isEmpty()) {
             return null;
         }
@@ -331,7 +336,8 @@ public class FilePathMappingController extends BaseController {
             @RequestParam(required = false) String folderId,
             @RequestParam(required = false) String folderPath,
             @RequestParam(required = false) String eventTimes,
-            @RequestParam(required = false) String fileName
+            @RequestParam(required = false) String fileName,
+            @RequestParam(required = false) String contentType
     ) throws  Exception{
         // ========== 1. 基础参数校验 ==========
         if (fileChunk == null || fileChunk.isEmpty()) {
@@ -344,23 +350,14 @@ public class FilePathMappingController extends BaseController {
             return AjaxResult.error(HttpStatus.WARN, "分块索引和总分块数不能为空");
         }
 
-        // ========== 1.1 上传文件类型限制（按 fileName 后缀校验） ==========
-        // 分块上传时，fileChunk 的 originalFilename 通常是 blob/part，需以前端传入的 fileName 为准
-        String effectiveFileName = StringUtils.isNotEmpty(fileName) ? fileName : fileChunk.getOriginalFilename();
-        if (StringUtils.isEmpty(effectiveFileName)) {
-            return AjaxResult.error(HttpStatus.WARN, "文件名不能为空，无法校验文件类型");
-        }
-        String lowerName = effectiveFileName.toLowerCase(Locale.ROOT);
-        // 允许的扩展名（如需调整，建议后续抽到 UploadConfig/application.yml）
-        Set<String> allowedExt = new HashSet<>(Arrays.asList(
-                ".jpg", ".jpeg", ".png", ".bmp", ".gif",
-                ".mp4", ".mov", ".avi", ".mkv", ".m4v", ".flv",".docx",".doc",".pdf",".pptx"
-        ));
-        boolean allowed = allowedExt.stream().anyMatch(lowerName::endsWith);
-        if (!allowed) {
-            return AjaxResult.error(HttpStatus.WARN,
-                    "不支持的文件类型：" + effectiveFileName + "，仅允许：" + String.join(",", allowedExt));
-        }
+//        // ========== 1.1 上传文件类型限制（后缀 + Content-Type 白名单校验：复用公共白名单与工具方法） ==========
+//        // 分块上传时，fileChunk 的 originalFilename 通常是 blob/part，需以前端传入的 fileName 为准
+//        String effectiveFileName = StringUtils.isNotEmpty(fileName) ? fileName : fileChunk.getOriginalFilename();
+//        String effectiveContentType = StringUtils.isNotEmpty(contentType) ? contentType : fileChunk.getContentType();
+//        AjaxResult validateResult = validateChunkMergeWhitelist(effectiveFileName, effectiveContentType);
+//        if (validateResult != null) {
+//            return validateResult;
+//        }
 
         // ========== 2. 路径与文件对象构建 ==========
         // 构建分块目录（绝对路径，无相对路径）
@@ -434,6 +431,12 @@ public class FilePathMappingController extends BaseController {
             }
             if (totalChunks == null || totalChunks <= 0) {
                 return AjaxResult.error(HttpStatus.WARN, "总分块数必须大于0");
+            }
+
+            // 2.1 合并前类型白名单校验：后缀 + Content-Type
+            AjaxResult validateResult = validateChunkMergeWhitelist(fileName, contentType);
+            if (validateResult != null) {
+                return validateResult;
             }
 
             // 3. 检查分块是否完整

@@ -2,7 +2,7 @@ package com.atcdi.common.utils.file;
 
 /**
  * 媒体类型工具类
- * 
+ *
  * @author atcdi
  */
 public class MimeTypeUtils
@@ -16,27 +16,44 @@ public class MimeTypeUtils
     public static final String IMAGE_BMP = "image/bmp";
 
     public static final String IMAGE_GIF = "image/gif";
-    
-    public static final String[] IMAGE_EXTENSION = { "bmp", "gif", "jpg", "jpeg", "png" };
 
-    public static final String[] FLASH_EXTENSION = { "swf", "flv" };
+    /**
+     * 图片扩展名白名单：jpeg / jpg / png / bmp / gif
+     */
+    public static final String[] IMAGE_EXTENSION = { "jpeg", "jpg", "png", "bmp", "gif" };
 
-    public static final String[] MEDIA_EXTENSION = { "swf", "flv", "mp3", "wav", "wma", "wmv", "mid", "avi", "mpg",
-            "asf", "rm", "rmvb" };
+    /**
+     * 兼容常量（历史逻辑可能会引用）
+     *
+     * flv 仅保留在视频扩展名白名单中；此处不再作为 flash 单独类型。
+     */
+    public static final String[] FLASH_EXTENSION = { "flv" };
 
-    public static final String[] VIDEO_EXTENSION = { "mp4", "avi", "rmvb" };
+    /**
+     * 兼容常量（历史逻辑可能会引用）
+     *
+     * 仅保留与当前允许上传的视频扩展名一致的集合。
+     */
+    public static final String[] MEDIA_EXTENSION = { "mp4", "mov", "avi", "mkv", "flv", "m4v" };
 
+    /**
+     * 视频扩展名白名单：mp4 / mov / avi / mkv / flv / m4v
+     */
+    public static final String[] VIDEO_EXTENSION = { "mp4", "mov", "avi", "mkv", "flv", "m4v" };
+
+    /**
+     * 上传文件扩展名白名单：
+     * - 图片：jpeg / jpg / png / bmp / gif
+     * - 视频：mp4 / mov / avi / mkv / flv / m4v
+     * - 文档：docx / doc / pdf / pptx
+     */
     public static final String[] DEFAULT_ALLOWED_EXTENSION = {
             // 图片
-            "bmp", "gif", "jpg", "jpeg", "png",
-            // word excel powerpoint
-            "doc", "docx", "xls", "xlsx", "ppt", "pptx", "html", "htm", "txt",
-            // 压缩文件
-            "rar", "zip", "gz", "bz2",
-            // 视频格式
-            "mp4", "avi", "rmvb",
-            // pdf
-            "pdf" };
+            "jpeg", "jpg", "png", "bmp", "gif",
+            // 视频
+            "mp4", "mov", "avi", "mkv", "flv", "m4v",
+            // 文档
+            "docx", "doc", "pdf", "pptx" };
 
     public static String getExtension(String prefix)
     {
