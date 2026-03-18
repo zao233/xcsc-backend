@@ -30,22 +30,24 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.web.bind.annotation.*;
+
 import java.io.*;
-import java.nio.file.Files;
-import java.util.UUID;
-import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.*;
+import java.util.Base64;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
+
 import static com.atcdi.common.utils.file.FileUploadUtils.validateChunkMergeWhitelist;
 import static com.atcdi.common.utils.file.UploadFileValidateUtils.getLowerExt;
 
-import java.util.concurrent.CompletableFuture;
-import java.util.stream.Collectors;
 import com.atcdi.common.utils.StringUtils;
+
 /**
  * 文件逻辑
  *
@@ -74,6 +76,101 @@ public class FilePathMappingController extends BaseController {
     @Value(value = "${spring.rabbitmq.queue.file-process}")
     private String FILE_PROCESS_QUEUE;
 
+    /**
+     * 获取文件编辑 Key（5分钟有效）
+     *
+     * 入参：fileId
+     * 校验：必须登录
+     * 生成规则：base64(fileId + "_" + userId + "_" + 时间戳)
+     */
+    @GetMapping("/getFileEditKey")
+    public AjaxResult getFileEditKey(@RequestParam("fileId") Long fileId) {
+        if (fileId == null) {
+            return AjaxResult.error(HttpStatus.WARN, "fileId不能为空");
+        }
+
+        // 登录校验：未登录时 SecurityUtils.getLoginUser() 可能抛异常，统一转业务异常/错误返回
+        LoginUser loginUser;
+        try {
+            loginUser = SecurityUtils.getLoginUser();
+        } catch (Exception e) {
+            return AjaxResult.error(HttpStatus.UNAUTHORIZED, "未登录或登录已失效");
+        }
+        if (loginUser == null || loginUser.getUser() == null || loginUser.getUser().getUserId() == null) {
+            return AjaxResult.error(HttpStatus.UNAUTHORIZED, "未登录或登录已失效");
+        }
+
+        Long userId = loginUser.getUser().getUserId();
+        long ts = System.currentTimeMillis();
+        String raw = fileId + "_" + userId + "_" + ts;
+        String fileKey = Base64.getEncoder().encodeToString(raw.getBytes(StandardCharsets.UTF_8));
+
+        Map<String, Object> data = new HashMap<>();
+        data.put("fileKey", fileKey);
+        data.put("expiresInSeconds", 300);
+        data.put("expireAt", ts + 300_000L);
+
+        return AjaxResult.success("获取成功", data);
+    }
+
+    /**
+     * 校验 fileKey 是否合法（与 getFileEditKey 完全配套）
+     * @param fileId 前端传入的文件ID
+     * @param fileKey 前端传入的fileKey
+     * @return 合法=true，不合法=false
+     */
+    private boolean validFileEditKey(Long fileId, String fileKey) {
+        // 1. 判空
+        if (fileId == null || StringUtils.isBlank(fileKey)) {
+            return false;
+        }
+
+        // 2. 获取当前登录用户（必须和上面接口用同一个获取方式）
+        LoginUser loginUser = SecurityUtils.getLoginUser();
+        if (loginUser == null || loginUser.getUser() == null || loginUser.getUser().getUserId() == null) {
+            return false;
+        }
+        Long currentUserId = loginUser.getUser().getUserId();
+
+        try {
+            // 3. Base64 解码
+            byte[] decoded = Base64.getDecoder().decode(fileKey);
+            String raw = new String(decoded, StandardCharsets.UTF_8);
+
+            // 4. 拆分格式：fileId_userId_timestamp
+            String[] parts = raw.split("_");
+            if (parts.length != 3) {
+                return false;
+            }
+
+            Long reqFileId = Long.parseLong(parts[0]);
+            Long reqUserId = Long.parseLong(parts[1]);
+            long reqTs = Long.parseLong(parts[2]);
+
+            // 5. 校验 文件ID 一致
+            if (!fileId.equals(reqFileId)) {
+                return false;
+            }
+
+            // 6. 校验 用户ID 一致（防止用别人的fileKey）
+            if (!currentUserId.equals(reqUserId)) {
+                return false;
+            }
+
+            // 7. 校验 5分钟内有效（300_000 毫秒 = 5分钟）
+            long now = System.currentTimeMillis();
+            if (now - reqTs > 300_000L) {
+                return false;
+            }
+
+            // 全部校验通过
+            return true;
+
+        } catch (Exception e) {
+            // 解码失败、格式错误、数字转换失败 一律不通过
+            return false;
+        }
+    }
     /**
      * 查询文件列表
      */
@@ -232,8 +329,50 @@ public class FilePathMappingController extends BaseController {
     @Log(title = "修改文件", businessType = BusinessType.UPDATE)
     @PutMapping
     @Anonymous
-    public AjaxResult edit(@RequestBody FilePathMapping FilePathMapping) throws Exception{
-        return toAjax(filePathMappingService.updateFilePathMapping(FilePathMapping));
+//    public AjaxResult edit(@RequestBody FilePathMapping FilePathMapping) throws Exception{
+//        String fileName = FilePathMapping.getFileName();
+//        if (StringUtils.isEmpty(fileName)) {
+//            return AjaxResult.error(HttpStatus.WARN, "文件名不能为空，无法校验文件类型");
+//        }
+//        String ext = getLowerExt(fileName);
+//        if (!FileUploadUtils.isAllowedExtension(ext, MimeTypeUtils.DEFAULT_ALLOWED_EXTENSION)) {
+//            return AjaxResult.error(HttpStatus.WARN,
+//                    "不支持的文件类型：" + fileName + "，仅允许：" + String.join(",", MimeTypeUtils.DEFAULT_ALLOWED_EXTENSION));
+//        }
+//
+//        return toAjax(filePathMappingService.updateFilePathMapping(FilePathMapping));
+//    }
+    public AjaxResult edit(
+            @RequestBody FilePathMapping filePathMapping,@RequestParam("fileKey") String fileKey) throws Exception {
+        // ========== 1. 基础校验 ==========
+        Long fileId = filePathMapping.getId();
+        String fileName = filePathMapping.getFileName();
+
+        if (fileId == null) {
+            return AjaxResult.error(HttpStatus.WARN, "文件ID不能为空");
+        }
+        if (StringUtils.isBlank(fileKey)) {
+            return AjaxResult.error(HttpStatus.WARN, "修改凭证不能为空，请刷新后重试");
+        }
+        if (StringUtils.isEmpty(fileName)) {
+            return AjaxResult.error(HttpStatus.WARN, "文件名不能为空，无法校验文件类型");
+        }
+
+        // ========== 2. 核心校验：fileKey（不查库、不入库） ==========
+        boolean valid = validFileEditKey(fileId, fileKey);
+        if (!valid) {
+            return AjaxResult.error(HttpStatus.FORBIDDEN, "修改凭证无效、已过期或不匹配");
+        }
+
+        // ========== 3. 原有白名单校验（保留） ==========
+        String ext = getLowerExt(fileName);
+        if (!FileUploadUtils.isAllowedExtension(ext, MimeTypeUtils.DEFAULT_ALLOWED_EXTENSION)) {
+            return AjaxResult.error(HttpStatus.WARN,
+                    "不支持的文件类型：" + fileName + "，仅允许：" + String.join(",", MimeTypeUtils.DEFAULT_ALLOWED_EXTENSION));
+        }
+
+        // ========== 5. 执行更新 ==========
+        return toAjax(filePathMappingService.updateFilePathMapping(filePathMapping));
     }
 
     /**
@@ -483,6 +622,11 @@ public class FilePathMappingController extends BaseController {
 
             // 5. 合并分块到最终文件
             File finalFile = new File(finalDir, fileName);
+
+            if (finalFile.exists()) {
+                return AjaxResult.error(HttpStatus.WARN, "当前目录已存在同名文件，请修改文件名后上传");
+            }
+
             try (FileOutputStream fos = new FileOutputStream(finalFile, true)) {
                 for (int i = 0; i < totalChunks; i++) {
                     File chunkFile = new File(chunkDir, i + ".chunk");

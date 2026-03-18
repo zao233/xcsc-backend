@@ -390,7 +390,7 @@
         <trim prefix="SET" suffixOverrides=",">
             <if test="folderId != null and folderId != ''">folder_id = #{folderId},</if>
             <if test="minioPath != null and minioPath != ''">minio_path = #{minioPath},</if>
-            <if test="localPath != null and localPath != ''">local_path = #{localPath},</if>
+<!--            <if test="localPath != null and localPath != ''">local_path = #{localPath},</if>-->
             <if test="annotationStatus != null">annotation_status = #{annotationStatus},</if>
             <if test="annotationContent != null and annotationContent != ''">annotation_content = #{annotationContent},</if>
             <if test="timeInfo != null">time_info = #{timeInfo},</if>
