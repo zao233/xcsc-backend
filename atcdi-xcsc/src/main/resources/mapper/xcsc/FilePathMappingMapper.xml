@@ -257,6 +257,11 @@
         SELECT f.*
         FROM file_path_mapping f
         JOIN folder_path fd ON f.folder_id = fd.biz_id
+        <where>
+            <if test="startTime != null">
+                f.create_time &gt;= #{startTime}
+            </if>
+        </where>
         ORDER BY f.update_time DESC
     </select>
 

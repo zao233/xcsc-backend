@@ -166,10 +166,10 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
     /*
      * 查询首页素材文件列表(首页展示）（去掉天数和个数限制）
      */
-    public Map<LocalDate, List<FilePathMapping>> selectIndexFileMap(SysUser user) {
+    public Map<LocalDate, List<FilePathMapping>> selectIndexFileMap(int days, int limitPerDay,SysUser user) {
         // 1. 最近N天时间条件
-//        LocalDateTime startTimeLdt = LocalDate.now().minusDays(days - 1).atStartOfDay();
-//        Date startDate = Date.from(startTimeLdt.atZone(ZoneId.systemDefault()).toInstant());
+        LocalDateTime startTimeLdt = LocalDate.now().minusDays(days - 1).atStartOfDay();
+        Date startDate = Date.from(startTimeLdt.atZone(ZoneId.systemDefault()).toInstant());
 
         // 2. 调用公共方法获取权限文件夹BizId列表（已包含自身公司+共享文件夹）
         List<String> authFolderBizIds = getUserAuthFolderBizIds();
@@ -178,7 +178,7 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
         if (CollectionUtils.isEmpty(authFolderBizIds)) {
             // 情况1：超级管理员/STUDIO（authFolderBizIds=null）→ 查全量
             if (authFolderBizIds == null) {
-                fileList = filePathMappingMapper.selectIndexFileList(null);
+                fileList = filePathMappingMapper.selectIndexFileList(null, startDate);
             }
             // 情况2：普通用户无权限（authFolderBizIds=空列表）→ 直接返回空，无需查询
             else {
@@ -201,7 +201,7 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
                         LinkedHashMap::new,
                         Collectors.collectingAndThen(
                                 Collectors.toList(),
-                                dailyFiles -> dailyFiles.stream().collect(Collectors.toList())
+                                dailyFiles -> dailyFiles.stream().limit(limitPerDay).collect(Collectors.toList())
                         )
                 ));
     }
@@ -549,7 +549,7 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
 
     /**
      * 原有方法：获取用户的文件夹角色（需确保该方法已实现，原有代码中未贴出，此处保留占位）
-     * 注：原有代码中调用了该方法，需确保其正常返回FolderRoleEnum
+     * 注：原有代码中调用了该方法，需确保其正常返回 FolderRoleEnum
      */
     private FolderRoleEnum getUserFolderRole(SysUser user) {
         if (user.isAdmin()) {

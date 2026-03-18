@@ -7,6 +7,7 @@ import com.atcdi.common.core.controller.BaseController;
 import com.atcdi.common.core.domain.AjaxResult;
 import com.atcdi.common.core.domain.entity.SysUser;
 import com.atcdi.common.core.domain.model.LoginUser;
+import com.atcdi.common.core.page.TableDataInfo;
 import com.atcdi.common.enums.BusinessType;
 import com.atcdi.common.exception.ServiceException;
 import com.atcdi.common.utils.SecurityUtils;
@@ -249,12 +250,18 @@ public class FilePathMappingController extends BaseController {
 //    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:indexlist')")
     @GetMapping("/index/list")
     @Anonymous
-    public AjaxResult indexList(FilePathMapping filePathMapping) {
+    public AjaxResult indexList(@RequestParam(defaultValue = "20") int days,
+                                @RequestParam(defaultValue = "20") int limitPerDay
+    ) {
 
         SysUser user = SecurityUtils.getLoginUser().getUser();
 
         Map<LocalDate, List<FilePathMapping>> map =
-                filePathMappingService.selectIndexFileMap(user);
+                filePathMappingService.selectIndexFileMap(
+                        days,
+                        limitPerDay,
+                        user
+                );
 
         return AjaxResult.success(map);
     }
@@ -369,6 +376,22 @@ public class FilePathMappingController extends BaseController {
         if (!FileUploadUtils.isAllowedExtension(ext, MimeTypeUtils.DEFAULT_ALLOWED_EXTENSION)) {
             return AjaxResult.error(HttpStatus.WARN,
                     "不支持的文件类型：" + fileName + "，仅允许：" + String.join(",", MimeTypeUtils.DEFAULT_ALLOWED_EXTENSION));
+        }
+
+        // 1. 查询数据库中原始的文件信息
+        FilePathMapping oldFile = filePathMappingService.selectFilePathMappingById(fileId);
+        if (oldFile == null) {
+            return AjaxResult.error(HttpStatus.WARN, "文件不存在");
+        }
+
+        // 2. 获取 原后缀 和 新后缀（统一小写）
+        String oldExt = getLowerExt(oldFile.getFileName());
+        String newExt = getLowerExt(fileName);
+
+        // 3. 后缀不一致 → 直接拦截
+        if (!oldExt.equalsIgnoreCase(newExt)) {
+            return AjaxResult.error(HttpStatus.WARN,
+                    "禁止修改文件后缀！原后缀：." + oldExt + "，当前后缀：." + newExt);
         }
 
         // ========== 5. 执行更新 ==========
