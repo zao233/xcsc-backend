@@ -8,6 +8,7 @@ import com.atcdi.xcsc.domain.ObjectItem;
 import com.atcdi.xcsc.service.IFilePathMappingService;
 import com.atcdi.xcsc.service.ISysFileService;
 import com.atcdi.xcsc.util.MinioConfig;
+import com.twelvemonkeys.imageio.plugins.jpeg.JPEGImageReaderSpi;
 import io.minio.*;
 import io.minio.http.Method;
 import io.minio.messages.DeleteError;
@@ -33,9 +34,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.util.FileCopyUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import javax.imageio.ImageIO;
+import javax.imageio.spi.IIORegistry;
+import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.*;
 import java.net.URLDecoder;
@@ -47,6 +51,7 @@ import java.nio.file.Paths;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
@@ -837,15 +842,42 @@ public class MinioSysFileServiceImpl implements ISysFileService {
     /**
      * 生成图片缩略图（基于Thumbnails工具）
      */
-    public void generateImageThumbnail(InputStream imageInputStream, File targetFile) throws IOException {
-        Thumbnails.of(imageInputStream)
-                .size(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT) // 等比例缩放
-                .keepAspectRatio(true) // 保持宽高比（避免拉伸）
-                .outputQuality(THUMBNAIL_QUALITY) // 压缩质量
-                .outputFormat(getFileSuffix(targetFile.getName())) // 输出格式与原图片一致
-                .toFile(targetFile);
-    }
+//    public void generateImageThumbnail(InputStream imageInputStream, File targetFile) throws IOException {
+//        Thumbnails.of(imageInputStream)
+//                .size(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT) // 等比例缩放
+//                .keepAspectRatio(true) // 保持宽高比（避免拉伸）
+//                .outputQuality(THUMBNAIL_QUALITY) // 压缩质量
+//                .outputFormat(getFileSuffix(targetFile.getName())) // 输出格式与原图片一致
+//                .toFile(targetFile);
+//    }
+    public void generateImageThumbnail(InputStream imageInputStream, File targetFile) {
+        // 缓存原图字节数组（流只能读一次）
+        byte[] originalImageBytes;
+        try {
+            originalImageBytes = imageInputStream.readAllBytes();
+        } catch (IOException e) {
+            // 读取原图失败，直接终止
+            return;
+        }
 
+        try (InputStream inputStream = new ByteArrayInputStream(originalImageBytes)) {
+            // 正常生成缩略图
+            Thumbnails.of(inputStream)
+                    .size(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT)
+                    .keepAspectRatio(true)
+                    .outputQuality(THUMBNAIL_QUALITY)
+                    .outputFormat(getFileSuffix(targetFile.getName()))
+                    .toFile(targetFile);
+        } catch (Exception e) {
+            // 兜底逻辑：直接写入原图
+            try {
+                Files.write(targetFile.toPath(), originalImageBytes);
+            } catch (IOException ex) {
+                // 兜底也失败，打印日志，不向外抛错
+                ex.printStackTrace();
+            }
+        }
+    }
     /**
      * 生成视频封面（截取第一帧）
      */

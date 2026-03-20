@@ -115,4 +115,68 @@
             #{id}
         </foreach>
     </delete>
+
+    <!-- 统计稿件总数 -->
+    <select id="countArticle" parameterType="Article" resultType="long">
+        SELECT COUNT(1)
+        FROM article
+        <where>
+            <if test="title != null  and title != ''"> and title like concat('%', #{title}, '%')</if>
+            <if test="approvalStatus != null "> and approval_status = #{approvalStatus}</if>
+            <if test="authorName != null  and authorName != ''"> and author_name like concat('%', #{authorName}, '%')</if>
+            <if test="startTime != null and startTime != '' and endTime != null and endTime != ''"> and create_time BETWEEN #{startTime} AND #{endTime}</if>
+            <if test="createByList != null and createByList.size() > 0">
+                and create_by IN
+                <foreach item="creator" collection="createByList" open="(" separator="," close=")">
+                    #{creator}
+                </foreach>
+            </if>
+            <if test="createBy != null  and createBy != '' and (createByList == null or createByList.size() == 0)">
+                and create_by = #{createBy}
+            </if>
+        </where>
+    </select>
+
+    <!-- 统计本月新增稿件数量 -->
+    <select id="countArticleIncreaseCurrentMonth" resultType="long">
+        SELECT COUNT(1)
+        FROM article
+        WHERE create_time &gt;= #{startDate}
+        AND create_time &lt;= #{endDate}
+    </select>
+
+    <!-- 统计每日新增稿件数量 -->
+    <select id="countDailyIncrease" resultType="long">
+        SELECT COUNT(1)
+        FROM article
+        WHERE create_time &gt;= #{startDate}
+        AND create_time &lt; #{endDate}
+    </select>
+
+    <!-- 统计本月稿件上传量前十名（按创建人分组） -->
+    <select id="countTop10ArticleUploadsByUser" resultType="java.util.HashMap">
+        SELECT 
+            create_by AS createBy,
+            COUNT(1) AS count
+        FROM article
+        WHERE create_time &gt;= #{startDate}
+        AND create_time &lt;= #{endDate}
+        GROUP BY create_by
+        ORDER BY count DESC
+        LIMIT 10
+    </select>
+
+    <!-- 统计各部门稿件通过/不通过数量 -->
+    <select id="countArticleStatusByDept" resultType="java.util.HashMap">
+        SELECT 
+            u.dept_id AS deptId,
+            d.dept_name AS deptName,
+            SUM(CASE WHEN a.approval_status = 1 THEN 1 ELSE 0 END) AS passedCount,
+            SUM(CASE WHEN a.approval_status = 0 OR a.approval_status IS NULL THEN 1 ELSE 0 END) AS notPassedCount
+        FROM article a
+        INNER JOIN sys_user u ON a.create_by = u.user_name
+        INNER JOIN sys_dept d ON u.dept_id = d.dept_id
+        GROUP BY u.dept_id, d.dept_name
+        ORDER BY u.dept_id
+    </select>
 </mapper>

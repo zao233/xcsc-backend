@@ -438,4 +438,55 @@
             #{id}
         </foreach>
     </delete>
+
+    <!-- 统计指定日期范围内的每日新增素材数量 -->
+    <select id="countDailyIncrease" resultType="long">
+        SELECT COUNT(1)
+        FROM file_path_mapping
+        WHERE create_time &gt;= #{startDate}
+        AND create_time &lt; #{endDate}
+    </select>
+
+    <!-- 统计本月新增素材数量 -->
+    <select id="countMaterialIncreaseCurrentMonth" resultType="long">
+        SELECT COUNT(1)
+        FROM file_path_mapping
+        WHERE create_time &gt;= #{startDate}
+        AND create_time &lt;= #{endDate}
+    </select>
+
+    <!-- 统计各类型素材数量 -->
+    <select id="countMaterialByType" resultType="java.util.HashMap">
+        SELECT 
+            COALESCE(file_type, 'unknown') AS fileType,
+            COUNT(1) AS count
+        FROM file_path_mapping
+        GROUP BY file_type
+    </select>
+
+    <!-- 统计 AI 标注状态分布 -->
+    <select id="countMaterialByAnnotationStatus" resultType="java.util.HashMap">
+        SELECT 
+            CASE 
+                WHEN annotation_status = '0' THEN '未标注'
+                WHEN annotation_status = '1' THEN '已标注'
+                ELSE '未知'
+            END AS status,
+            COUNT(1) AS count
+        FROM file_path_mapping
+        GROUP BY annotation_status
+    </select>
+
+    <!-- 统计本月素材上传量前十名（按创建人分组） -->
+    <select id="countTop10MaterialUploadsByUser" resultType="java.util.HashMap">
+        SELECT 
+            create_by AS createBy,
+            COUNT(1) AS count
+        FROM file_path_mapping
+        WHERE create_time &gt;= #{startDate}
+        AND create_time &lt;= #{endDate}
+        GROUP BY create_by
+        ORDER BY count DESC
+        LIMIT 10
+    </select>
 </mapper>

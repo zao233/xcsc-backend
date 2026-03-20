@@ -177,8 +177,8 @@ public class FilePathMappingController extends BaseController {
      */
 //    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:list')")
     @GetMapping("/listByFolderId")
-    @Anonymous
-    public AjaxResult list(String folderId) {
+//    @Anonymous
+    public AjaxResult listByFolderId(String folderId) {
         List<FilePathMapping> list = filePathMappingService.selectFilePathMappingListByFolderId(folderId);
         return success(list);
     }
@@ -188,17 +188,28 @@ public class FilePathMappingController extends BaseController {
      */
 //    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:list')")
     @GetMapping("/list")
-    @Anonymous
+//    @Anonymous
     public AjaxResult list(FilePathMapping FilePathMapping) {
         List<FilePathMapping> list = filePathMappingService.selectFilePathMappingList(FilePathMapping);
         return success(list);
+    }
+    /**
+     * 通用方法 查询文件列表 分页
+     */
+//    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:list')")
+    @GetMapping("/listPage")
+//    @Anonymous
+    public TableDataInfo listPage(FilePathMapping FilePathMapping) {
+        startPage();
+        List<FilePathMapping> list = filePathMappingService.selectFilePathMappingList(FilePathMapping);
+        return getDataTable(list);
     }
 
     /**
      * 统计文件总数（同 /file/list 的筛选条件与权限过滤）
      */
     @GetMapping("/count")
-    @Anonymous
+//    @Anonymous
     public AjaxResult count(FilePathMapping filePathMapping) {
         long count = filePathMappingService.countFilePathMapping(filePathMapping);
         return success(count);
@@ -208,7 +219,7 @@ public class FilePathMappingController extends BaseController {
      * 根据部门ID统计素材数量
      */
     @GetMapping("/countByDeptId")
-    @Anonymous
+//    @Anonymous
     public AjaxResult countByDeptId(@RequestParam("deptId") Long deptId) {
         long count = filePathMappingService.countFilePathMappingByDeptId(deptId);
         return success(count);
@@ -249,7 +260,7 @@ public class FilePathMappingController extends BaseController {
      */
 //    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:indexlist')")
     @GetMapping("/index/list")
-    @Anonymous
+//    @Anonymous
     public AjaxResult indexList(@RequestParam(defaultValue = "20") int days,
                                 @RequestParam(defaultValue = "20") int limitPerDay
     ) {
@@ -274,7 +285,7 @@ public class FilePathMappingController extends BaseController {
      */
     @Log(title = "手动AI标注", businessType = BusinessType.UPDATE)
     @GetMapping("/handle")
-    @Anonymous
+//    @Anonymous
     public AjaxResult handleAi(FilePathMapping FilePathMapping) {
         List<FilePathMapping> filePathMappingList = filePathMappingService.BatchAiAnnotationByFilePathMapping(FilePathMapping);
         return success(filePathMappingList);
@@ -285,7 +296,7 @@ public class FilePathMappingController extends BaseController {
      */
 //    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:export')")
     @PostMapping("/export")
-    @Anonymous
+//    @Anonymous
     public void export(HttpServletResponse response, FilePathMapping FilePathMapping) {
         List<FilePathMapping> list = filePathMappingService.selectFilePathMappingList(FilePathMapping);
         ExcelUtil<FilePathMapping> util = new ExcelUtil<FilePathMapping>(FilePathMapping.class);
@@ -297,7 +308,7 @@ public class FilePathMappingController extends BaseController {
      */
 //    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:query')")
     @GetMapping(value = "/{id}")
-    @Anonymous
+//    @Anonymous
     public AjaxResult getInfo(@PathVariable("id") Long id) {
         return success(filePathMappingService.selectFilePathMappingById(id));
     }
@@ -324,7 +335,7 @@ public class FilePathMappingController extends BaseController {
 //    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:add')")
 
     @PostMapping
-    @Anonymous
+//    @Anonymous
     public AjaxResult add(@RequestBody FilePathMapping FilePathMapping) throws Exception{
         return toAjax(filePathMappingService.insertFilePathMapping(FilePathMapping));
     }
@@ -335,7 +346,7 @@ public class FilePathMappingController extends BaseController {
 //    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:edit')")
     @Log(title = "修改文件", businessType = BusinessType.UPDATE)
     @PutMapping
-    @Anonymous
+//    @Anonymous
 //    public AjaxResult edit(@RequestBody FilePathMapping FilePathMapping) throws Exception{
 //        String fileName = FilePathMapping.getFileName();
 //        if (StringUtils.isEmpty(fileName)) {
@@ -404,7 +415,7 @@ public class FilePathMappingController extends BaseController {
 //    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:remove')")
     @Log(title = "删除文件", businessType = BusinessType.DELETE)
     @DeleteMapping("/{ids}")
-    @Anonymous
+//    @Anonymous
     public AjaxResult remove(@PathVariable Long[] ids) throws Exception{
 //        List<String> filePath = new ArrayList<>();
         List<String> filePath = filePathMappingService.selectMinioPathMappingByIds(ids);

@@ -118,4 +118,40 @@ public interface FilePathMappingMapper {
     List<FilePathMapping> selectIndexFileByFolderIds(List<String> folderBizIds);
 
     List<FilePathMapping> selectFilePathMappingListByFolderId(String folderId);
+
+    /**
+     * 统计指定日期范围内的每日新增素材数量
+     * @param startDate 开始日期
+     * @param endDate 结束日期
+     * @return 每日新增数量
+     */
+    long countDailyIncrease(@Param("startDate") Date startDate, @Param("endDate") Date endDate);
+
+    /**
+     * 统计各类型素材数量
+     * @return 类型 - 数量映射
+     */
+    Map<String, Long> countMaterialByType();
+
+    /**
+     * 统计 AI 标注状态分布
+     * @return 状态 - 数量映射
+     */
+    Map<String, Long> countMaterialByAnnotationStatus();
+
+    /**
+     * 统计本月新增素材数量
+     * @param startDate 本月开始日期
+     * @param endDate 本月结束日期
+     * @return 本月新增素材总数
+     */
+    long countMaterialIncreaseCurrentMonth(@Param("startDate") Date startDate, @Param("endDate") Date endDate);
+
+    /**
+     * 统计本月素材上传量前十名（按创建人分组）
+     * @param startDate 本月开始日期
+     * @param endDate 本月结束日期
+     * @return 创建人 - 数量映射列表（按数量降序）
+     */
+    List<Map<String, Object>> countTop10MaterialUploadsByUser(@Param("startDate") Date startDate, @Param("endDate") Date endDate);
 }

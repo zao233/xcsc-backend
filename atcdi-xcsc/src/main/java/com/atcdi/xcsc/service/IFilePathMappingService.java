@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 文件Service接口
+ * 文件 Service 接口
  *
  * @author atcdi
  * @date 2025-09-26
@@ -31,8 +31,8 @@ public interface IFilePathMappingService {
     List<String> selectMinioPathMappingByIds(Long[] ids);
 
     /*
-     * 根据文件夹id查询文件列表
-     *  @param folderId 文件夹id
+     * 根据文件夹 id 查询文件列表
+     *  @param folderId 文件夹 id
      */
     List<FilePathMapping> selectFilePathMappingListByFolderId(String folderId);
 
@@ -50,9 +50,9 @@ public interface IFilePathMappingService {
     long countFilePathMapping(FilePathMapping filePathMapping);
 
     /**
-     * 根据部门id统计素材数量（沿用 /file/list 权限过滤逻辑）
-     * 统计口径：部门(deptId) -> 该部门/companyId 归属的所有文件夹 -> file_path_mapping 数量
-     * 超级管理员/STUDIO：不做权限过滤（仍按deptId统计）
+     * 根据部门 id 统计素材数量（沿用 /file/list 权限过滤逻辑）
+     * 统计口径：部门 (deptId) -> 该部门/companyId 归属的所有文件夹 -> file_path_mapping 数量
+     * 超级管理员/STUDIO：不做权限过滤（仍按 deptId 统计）
      */
     long countFilePathMappingByDeptId(Long deptId);
 
@@ -104,7 +104,7 @@ public interface IFilePathMappingService {
     int deleteFilePathMappingById(Long id);
 
     /**
-     * 根据id批量查询
+     * 根据 id 批量查询
      *
      * @param idList
      * @return 结果
@@ -119,10 +119,42 @@ public interface IFilePathMappingService {
     Map<LocalDate, List<FilePathMapping>> selectIndexFileMap(int days, int limitPerDay, SysUser user);
 
     /**
-     * 按文件ID列表查询文件详情（带筛选条件+文件夹权限过滤）
+     * 按文件 ID 列表查询文件详情（带筛选条件 + 文件夹权限过滤）
      * @param filePathMapping 筛选条件（文件名/类型/日期等，和/file/list一致）
-     * @param fileIds 要查询的文件ID列表
+     * @param fileIds 要查询的文件 ID 列表
      * @return 符合条件的文件列表
      */
     List<FilePathMapping> selectFileListByFileIds(FilePathMapping filePathMapping, List<Long> fileIds);
+
+    /**
+     * 统计近 30 天每日新增素材数量
+     * @param startDate 开始日期
+     * @param endDate 结束日期
+     * @return 日期 - 数量映射
+     */
+    Map<LocalDate, Long> countDailyIncreaseRecent30Days(LocalDate startDate, LocalDate endDate);
+
+    /**
+     * 统计各类型素材数量
+     * @return 类型 - 数量映射
+     */
+    Map<String, Long> countMaterialByType();
+
+    /**
+     * 统计 AI 标注状态分布
+     * @return 状态 - 数量映射
+     */
+    Map<String, Long> countMaterialByAnnotationStatus();
+
+    /**
+     * 统计本月新增素材数量
+     * @return 本月新增素材总数
+     */
+    long countMaterialIncreaseCurrentMonth();
+
+    /**
+     * 统计本月素材上传量前十名（按创建人分组）
+     * @return 创建人 - 数量映射列表（按数量降序，最多 10 条）
+     */
+    List<Map<String, Object>> countTop10MaterialUploadsByUser();
 }

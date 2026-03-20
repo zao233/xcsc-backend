@@ -5,6 +5,8 @@ import com.atcdi.xcsc.domain.FilePathMapping;
 import com.atcdi.xcsc.domain.SearchHistory;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.minio.GetPresignedObjectUrlArgs;
+import io.minio.http.Method;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,6 +17,8 @@ import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.DefaultUriBuilderFactory;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.io.UnsupportedEncodingException;
+import java.net.URLDecoder;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -25,6 +29,10 @@ public class AnnotationFileComponent {
     private static final Logger log = LoggerFactory.getLogger(AnnotationFileComponent.class);
     @Autowired
     private RestTemplate restTemplate;
+    @Autowired
+    private MinioConfig minioConfig;
+    @Autowired
+    private io.minio.MinioClient minioClient;
 
     @Value(value = "${ai.url_annotation}")
     private String aiPostUrlAnnotation;
@@ -50,6 +58,55 @@ public class AnnotationFileComponent {
             return filePath.substring(lastDotIndex);
         }
         return "";
+    }
+
+    /**
+     * 根据 mapping.getMinioPath() 提取桶名和对象路径，生成带签名的临时访问 URL
+     *
+     * @param minioPath 文件路径
+     * @return 带签名的临时访问 URL
+     * @throws Exception 生成签名 URL 时可能发生的异常
+     */
+    public String getSignedUrlFromMinioPath(String minioPath){
+//        if (mapping == null || mapping.getMinioPath() == null || mapping.getMinioPath().isEmpty()) {
+//            return null;
+//        }
+//
+//        String minioPath = mapping.getMinioPath();
+        
+        // 从完整的 MinIO URL 中提取 bucket 和 object key
+        // 格式示例：http://172.16.133.149:9000/bucketName/objectKey
+
+        String minioUrl = minioConfig.getUrl();
+        // 截取主机后的部分
+        String pathAfterHost = minioPath.substring(minioUrl.length());
+        // 清理所有无效前置字符 + 标准化斜杠
+        pathAfterHost = pathAfterHost.replaceAll("^[^/]*", "").replaceAll("/+", "/").replaceAll("^/", "");
+
+        int idx = pathAfterHost.indexOf('/');
+        String bucketName = pathAfterHost.substring(0, idx);
+        String objectKey = pathAfterHost.substring(idx + 1);
+        String signedUrl = "";
+        // 使用 MinIO SDK 生成带签名的临时访问 URL
+        try {
+            signedUrl = minioClient.getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
+                    .method(Method.GET)
+                    .bucket(bucketName)
+                    .object(objectKey)
+                    .build());
+            log.info("文件预览链接{}",signedUrl);
+        } catch (Exception e) {
+            log.error("获取文件预览外链失败{}", e.getMessage());
+            return signedUrl;
+        }
+        String encodedPath;
+        try {
+            encodedPath = URLDecoder.decode(signedUrl, "UTF-8");
+        } catch (UnsupportedEncodingException e) {
+            throw new RuntimeException(e);
+        }
+        return encodedPath;
+
     }
 
     /**
@@ -106,7 +163,7 @@ public class AnnotationFileComponent {
 
         // 构建带查询参数的URL
         String urlWithParamsAnnotation = UriComponentsBuilder.fromHttpUrl(aiPostUrlAnnotation)
-                .queryParam("file_url", mapping.getMinioPath())
+                .queryParam("file_url", getSignedUrlFromMinioPath(mapping.getMinioPath()))
                 .toUriString();
 
         String urlWithParamsFilename = UriComponentsBuilder.fromHttpUrl(aiPostUrlFilename)
@@ -154,7 +211,7 @@ public class AnnotationFileComponent {
             if (SUPPORTED_IMAGE_SUFFIXES.contains(fileTypeLower)) {
                 // 调用人脸识别接口
                 String urlWithParamsFace = UriComponentsBuilder.fromHttpUrl(aiPostUrlFace)
-                        .queryParam("image_url", mapping.getMinioPath())
+                        .queryParam("image_url", getSignedUrlFromMinioPath(mapping.getMinioPath()))
                         .toUriString();
                 ResponseEntity<AjaxResult> responseFace = restTemplate.postForEntity(
                         urlWithParamsFace, entity, AjaxResult.class);
@@ -173,7 +230,7 @@ public class AnnotationFileComponent {
             } else {
                 // 非图片：记录日志，人脸结果返回空字符串
                 faceList = Collections.emptyList();
-                System.out.println("文件：" + mapping.getMinioPath() + "，后缀" + mapping.getFileType() + "不是支持的图片格式，跳过人脸识别接口");
+                System.out.println("文件：" + getSignedUrlFromMinioPath(mapping.getMinioPath()) + "，后缀" + mapping.getFileType() + "不是支持的图片格式，跳过人脸识别接口");
             }
 
             try {
@@ -197,7 +254,7 @@ public class AnnotationFileComponent {
         } catch (Exception e) {
             String errorMsg = "调用AI接口失败：" + e.getMessage();
             combinedResult.put("error", errorMsg);
-            System.err.println("处理文件失败：" + mapping.getMinioPath() + "，错误：" + errorMsg);
+            System.err.println("处理文件失败：" + getSignedUrlFromMinioPath(mapping.getMinioPath()) + "，错误：" + errorMsg);
         }
 
         return combinedResult;

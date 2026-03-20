@@ -562,4 +562,83 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
         }
         return FolderRoleEnum.SUB_COMPANY; // 普通用户（子公司
     }
+
+    /**
+     * 统计近 30 天每日新增素材数量
+     * @param startDate 开始日期
+     * @param endDate 结束日期
+     * @return 日期 - 数量映射
+     */
+    @Override
+    public Map<LocalDate, Long> countDailyIncreaseRecent30Days(LocalDate startDate, LocalDate endDate) {
+        Map<LocalDate, Long> dailyIncreaseMap = new LinkedHashMap<>();
+        
+        // 遍历每一天，查询当天的新增数量
+        LocalDate currentDate = startDate;
+        while (!currentDate.isAfter(endDate)) {
+            LocalDateTime startDateTime = currentDate.atStartOfDay();
+            LocalDateTime endDateTime = currentDate.plusDays(1).atStartOfDay();
+            
+            Date start = Date.from(startDateTime.atZone(ZoneId.systemDefault()).toInstant());
+            Date end = Date.from(endDateTime.atZone(ZoneId.systemDefault()).toInstant());
+            
+            long count = filePathMappingMapper.countDailyIncrease(start, end);
+            dailyIncreaseMap.put(currentDate, count);
+            
+            currentDate = currentDate.plusDays(1);
+        }
+        
+        return dailyIncreaseMap;
+    }
+
+    /**
+     * 统计各类型素材数量
+     * @return 类型 - 数量映射
+     */
+    @Override
+    public Map<String, Long> countMaterialByType() {
+        return filePathMappingMapper.countMaterialByType();
+    }
+
+    /**
+     * 统计 AI 标注状态分布
+     * @return 状态 - 数量映射
+     */
+    @Override
+    public Map<String, Long> countMaterialByAnnotationStatus() {
+        return filePathMappingMapper.countMaterialByAnnotationStatus();
+    }
+
+    /**
+     * 统计本月新增素材数量
+     * @return 本月新增素材总数
+     */
+    @Override
+    public long countMaterialIncreaseCurrentMonth() {
+        // 获取本月开始日期（当月 1 号 00:00:00）
+        LocalDate startOfMonth = LocalDate.now().withDayOfMonth(1).atStartOfDay().toLocalDate();
+        // 获取本月结束日期（当前日期）
+        LocalDate endOfMonth = LocalDate.now();
+        
+        Date start = Date.from(startOfMonth.atStartOfDay().atZone(ZoneId.systemDefault()).toInstant());
+        Date end = Date.from(endOfMonth.plusDays(1).atStartOfDay().atZone(ZoneId.systemDefault()).toInstant());
+        
+        return filePathMappingMapper.countMaterialIncreaseCurrentMonth(start, end);
+    }
+
+    /**
+     * 统计本月素材上传量前十名（按创建人分组）
+     */
+    @Override
+    public List<Map<String, Object>> countTop10MaterialUploadsByUser() {
+        // 获取本月开始日期（当月 1 号 00:00:00）
+        LocalDate startOfMonth = LocalDate.now().withDayOfMonth(1).atStartOfDay().toLocalDate();
+        // 获取本月结束日期（当前日期）
+        LocalDate endOfMonth = LocalDate.now();
+        
+        Date start = Date.from(startOfMonth.atStartOfDay().atZone(ZoneId.systemDefault()).toInstant());
+        Date end = Date.from(endOfMonth.plusDays(1).atStartOfDay().atZone(ZoneId.systemDefault()).toInstant());
+        
+        return filePathMappingMapper.countTop10MaterialUploadsByUser(start, end);
+    }
 }

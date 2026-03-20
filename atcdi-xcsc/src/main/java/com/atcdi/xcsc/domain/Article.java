@@ -6,6 +6,8 @@ import org.apache.commons.lang3.builder.ToStringStyle;
 import com.atcdi.common.annotation.Excel;
 import com.atcdi.common.core.domain.BaseEntity;
 
+import java.util.List;
+
 /**
  * 稿件对象 article
  *
@@ -81,6 +83,11 @@ public class Article extends BaseEntity
      */
     @Excel(name = "创建人")
     private String createBy;
+
+    /**
+     * 创建人列表（用于 IN 查询）
+     */
+    private List<String> createByList;
 
     /**
      * 附件地址
@@ -168,6 +175,14 @@ public class Article extends BaseEntity
     public String getApprovalComments()
     {
         return approvalComments;
+    }
+
+    public List<String> getCreateByList() {
+        return createByList;
+    }
+
+    public void setCreateByList(List<String> createByList) {
+        this.createByList = createByList;
     }
 
     @Override
