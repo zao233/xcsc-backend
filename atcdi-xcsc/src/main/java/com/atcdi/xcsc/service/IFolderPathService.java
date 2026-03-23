@@ -136,4 +136,14 @@ public interface IFolderPathService {
      * 用户对文件夹有访问权限
      */
     boolean hasFolderAccess(String folderId, SysUser user);
+
+    /**
+     * 移动文件夹（将源文件夹移动到目标文件夹下）
+     *
+     * @param id 源文件夹 id
+     * @param targetPid 目标文件夹 pid
+     * @return 受影响行数
+     * @throws Exception 移动失败时抛出异常
+     */
+    int moveFolder(Integer id, String bizId, String targetPid) throws Exception;
 }

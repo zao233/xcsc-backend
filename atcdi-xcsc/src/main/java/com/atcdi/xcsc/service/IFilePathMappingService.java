@@ -157,4 +157,14 @@ public interface IFilePathMappingService {
      * @return 创建人 - 数量映射列表（按数量降序，最多 10 条）
      */
     List<Map<String, Object>> countTop10MaterialUploadsByUser();
+
+    /**
+     * 移动文件（将文件移动到其他文件夹下）
+     *
+     * @param fileId 文件 ID
+     * @param targetFolderId 目标文件夹 ID
+     * @return 受影响行数
+     * @throws Exception 移动失败时抛出异常
+     */
+    int moveFile(Long fileId, String targetFolderId) throws Exception;
 }

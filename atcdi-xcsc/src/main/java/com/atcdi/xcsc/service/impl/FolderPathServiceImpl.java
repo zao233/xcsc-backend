@@ -49,13 +49,14 @@ public class FolderPathServiceImpl implements IFolderPathService {
     }
 
     @Override
-    public List<FolderPath> selectFolderPathListWithoutPremission(FolderPath folderPath) {
-        return folderPathMapper.selectFolderPathList(folderPath);
-    }
-
-    @Override
     public FolderPath selectFolderPathByBizId(String bizId) {
         return folderPathMapper.selectFolderPathByBizId(bizId);
+    }
+
+    //查看文件夹（无权限控制）
+    @Override
+    public List<FolderPath> selectFolderPathListWithoutPremission(FolderPath folderPath) {
+        return folderPathMapper.selectFolderPathList(folderPath);
     }
 
     //查看文件夹
@@ -354,8 +355,103 @@ public class FolderPathServiceImpl implements IFolderPathService {
             // 5. 普通用户：仅文件夹所属公司ID等于用户部门ID时，才有操作权限（共享文件夹不可操作）
             return Objects.equals(folder.getCompanyId(), user.getDeptId());
         } catch (Exception e) {
-            log.error("判断文件夹[{}]操作权限失败", folderBizId, e);
+            log.error("判断文件夹 [{}] 操作权限失败", folderBizId, e);
             return false;
         }
+    }
+
+    /**
+     * 移动文件夹（将源文件夹移动到目标文件夹下）
+     */
+    @Override
+    public int moveFolder(Integer id, String bizId, String targetPid) throws Exception {
+        String username = SecurityUtils.getUsername();
+        
+        // 1. 参数校验
+        if (id == null || id <= 0) {
+            throw new Exception("源文件夹 ID 必须大于0");
+        }
+        if (StringUtils.isEmpty(bizId)) {
+            throw new Exception("源文件夹 BizID 不能为空");
+        }
+        if (StringUtils.isEmpty(targetPid)) {
+            throw new Exception("目标文件夹 ID 不能为空");
+        }
+        
+        // 2. 查询源文件夹信息
+        FolderPath sourceFolder = selectFolderPathByBizId(bizId);
+        if (sourceFolder == null) {
+            log.warn("用户 [{}] 尝试移动不存在的文件夹 [{}]，拒绝移动", username, id);
+            throw new Exception("源文件夹不存在");
+        }
+        
+        // 3. 校验源文件夹操作权限
+            if (!hasFolderOperatePermission(bizId)) {
+            log.warn("用户 [{}] 无源文件夹 [{}] 的移动权限，拒绝移动", username, id);
+            throw new Exception("您无源文件夹的操作权限");
+        }
+        
+        // 4. 校验目标文件夹操作权限（要在目标位置有新增权限）
+        if (!hasFolderOperatePermission(targetPid)) {
+            log.warn("用户 [{}] 无目标文件夹 [{}] 的接收权限，拒绝移动", username, targetPid);
+            throw new Exception("您无目标文件夹的操作权限");
+        }
+        
+        // 5. 检查目标文件夹是否为共享文件夹（isShared=1）
+        FolderPath targetFolder = selectFolderPathByBizId(targetPid);
+        if (targetFolder != null && targetFolder.getIsShared() != null && targetFolder.getIsShared() == 1) {
+            log.warn("用户 [{}] 尝试将文件夹移动到共享文件夹 [{}]，禁止该操作", username, targetPid);
+            throw new Exception("不能将文件夹移动到共享文件夹");
+        }
+        
+        // 6. 检查是否循环嵌套（不能将文件夹移动到其子文件夹下）
+        if (isChildFolder(bizId, targetPid)) {
+            log.warn("用户 [{}] 尝试将文件夹 [{}] 移动到其子文件夹 [{}] 下，存在循环嵌套风险", username, bizId, targetPid);
+            throw new Exception("不能将文件夹移动到其子文件夹下");
+        }
+        
+        // 6. 执行移动操作（更新 pid）
+        FolderPath updateFolder = new FolderPath();
+        updateFolder.setId(id);
+        updateFolder.setBizId(bizId);
+        updateFolder.setPid(targetPid);
+        updateFolder.setUpdateTime(DateUtils.getNowDate());
+        updateFolder.setUpdateBy(username);
+        
+        return folderPathMapper.updateFolderPath(updateFolder);
+    }
+    
+    /**
+     * 检查 targetPid 是否为 sourceBizId 的子文件夹（防止循环嵌套）
+     */
+    private boolean isChildFolder(String sourceBizId, String targetPid) {
+        // 如果目标是根目录，直接返回 false
+        if ("0".equals(targetPid)) {
+            return false;
+        }
+        
+        // 递归检查 targetPid 是否是 sourceBizId 的子文件夹
+        String currentPid = targetPid;
+        int maxDepth = 100; // 防止无限递归
+        int depth = 0;
+        
+        while (depth < maxDepth) {
+            if (currentPid.equals(sourceBizId)) {
+                return true; // 找到循环嵌套
+            }
+            if ("0".equals(currentPid)) {
+                return false; // 已经追溯到根节点
+            }
+            
+            FolderPath targetFolder = selectFolderPathByBizId(currentPid);
+            if (targetFolder == null) {
+                return false; // 文件夹不存在
+            }
+            
+            currentPid = targetFolder.getPid();
+            depth++;
+        }
+        
+        return false; // 超过最大深度，认为不存在循环嵌套
     }
 }

@@ -131,4 +131,17 @@ public class FolderPathController extends BaseController {
     public AjaxResult remove(@PathVariable String[] bizIds) throws Exception{
         return toAjax(iFolderPathService.deleteFolderPathByBizIds(bizIds));
     }
+
+    /**
+     * 移动文件夹（将源文件夹移动到目标文件夹下）
+     */
+    @Log(title = "移动文件夹", businessType = BusinessType.UPDATE)
+//    @PreAuthorize("@ss.hasPermi('xcsc:folderPath:move')")
+    @PutMapping("/move")
+    @Anonymous
+    public AjaxResult moveFolder(@RequestParam("id") Integer id,
+                                 @RequestParam("bizId") String bizId,
+                                 @RequestParam("targetPid") String targetPid) throws Exception {
+        return toAjax(iFolderPathService.moveFolder(id, bizId, targetPid));
+    }
 }

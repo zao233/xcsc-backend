@@ -1,5 +1,6 @@
 package com.atcdi.xcsc.service.impl;
 
+import com.atcdi.common.utils.StringUtils;
 import org.springframework.aop.framework.AopContext;
 
 import com.atcdi.common.core.domain.entity.SysUser;
@@ -640,5 +641,56 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
         Date end = Date.from(endOfMonth.plusDays(1).atStartOfDay().atZone(ZoneId.systemDefault()).toInstant());
         
         return filePathMappingMapper.countTop10MaterialUploadsByUser(start, end);
+    }
+
+    /**
+     * 移动文件（将文件移动到其他文件夹下）
+     */
+    @Override
+    public int moveFile(Long fileId, String targetFolderId) throws Exception {
+        String username = SecurityUtils.getUsername();
+        
+        // 1. 参数校验
+        if (fileId == null || fileId <= 0) {
+            throw new Exception("文件 ID 不能为空");
+        }
+        if (StringUtils.isEmpty(targetFolderId)) {
+            throw new Exception("目标文件夹 ID 不能为空");
+        }
+        
+        // 2. 查询源文件信息
+        FilePathMapping sourceFile = selectFilePathMappingById(fileId);
+        if (sourceFile == null) {
+            log.warn("用户 [{}] 尝试移动不存在的文件 [{}]，拒绝移动", username, fileId);
+            throw new Exception("源文件不存在");
+        }
+        
+        // 3. 校验源文件操作权限
+        if (!hasFileOperatePermission(fileId)) {
+            log.warn("用户 [{}] 无源文件 [{}] 的移动权限，拒绝移动", username, fileId);
+            throw new Exception("您无源文件的操作权限");
+        }
+        
+        // 4. 校验目标文件夹操作权限（要在目标位置有新增权限）
+        if (!hasFolderOperatePermission(targetFolderId)) {
+            log.warn("用户 [{}] 无目标文件夹 [{}] 的接收权限，拒绝移动", username, targetFolderId);
+            throw new Exception("您无目标文件夹的操作权限");
+        }
+        
+        // 5. 检查目标文件夹是否为共享文件夹（isShared=1）
+        FolderPath targetFolder = folderPathService.selectFolderPathByBizId(targetFolderId);
+        if (targetFolder != null && targetFolder.getIsShared() != null && targetFolder.getIsShared() == 1) {
+            log.warn("用户 [{}] 尝试将文件移动到共享文件夹 [{}]，禁止该操作", username, targetFolderId);
+            throw new Exception("不能将文件移动到共享文件夹");
+        }
+        
+        // 6. 执行移动操作（更新 folderId）
+        FilePathMapping updateFile = new FilePathMapping();
+        updateFile.setId(fileId);
+        updateFile.setFolderId(targetFolderId);
+        updateFile.setUpdateTime(DateUtils.getNowDate());
+        updateFile.setUpdateBy(username);
+        
+        return filePathMappingMapper.updateFilePathMapping(updateFile);
     }
 }

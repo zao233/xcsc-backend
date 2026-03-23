@@ -421,10 +421,22 @@ public class FilePathMappingController extends BaseController {
         List<String> filePath = filePathMappingService.selectMinioPathMappingByIds(ids);
         boolean minioDeleteSuccess = sysFileService.removeObjects(filePath);
         if (!minioDeleteSuccess) {
-            // MinIO删除失败，返回明确错误信息
-            return AjaxResult.error("MinIO文件删除失败，请检查文件路径或MinIO连接");
+            // MinIO 删除失败，返回明确错误信息
+            return AjaxResult.error("MinIO 文件删除失败，请检查文件路径或 MinIO 连接");
         }
         return toAjax(filePathMappingService.deleteFilePathMappingByIds(ids));
+    }
+
+    /**
+     * 移动文件（将文件移动到其他文件夹下）
+     */
+    @Log(title = "移动文件", businessType = BusinessType.UPDATE)
+//    @PreAuthorize("@ss.hasPermi('xcsc:FilePathMapping:move')")
+    @PutMapping("/move")
+//    @Anonymous
+    public AjaxResult moveFile(@RequestParam("fileId") Long fileId,
+                               @RequestParam("targetFolderId") String targetFolderId) throws Exception {
+        return toAjax(filePathMappingService.moveFile(fileId, targetFolderId));
     }
 
     /**
