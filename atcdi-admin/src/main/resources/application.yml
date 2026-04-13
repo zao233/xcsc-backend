@@ -49,9 +49,13 @@ user:
 ai:
   url_annotation: http://172.16.133.70:7070/identify_url_video
   url_analysis_filename: http://172.16.133.70:7071/analysis_filename
-  url_face: http://172.16.133.48:8008/recognize_url/
-  url_search: http://172.16.133.70:7080/milvus_search
+  url_face: http://172.16.133.48:8008/recognize_url_all/
+#  url_search: http://172.16.133.70:7080/milvus_search
+  url_search: http://172.16.133.70:7080/milvus_hybrid_search
   url_insert_milvus: http://172.16.133.70:7080/milvus_insert
+  image:
+    doubao-seedream-4-5-251128: http://172.16.133.70:7090/generate_image
+
 
 
 # Spring配置

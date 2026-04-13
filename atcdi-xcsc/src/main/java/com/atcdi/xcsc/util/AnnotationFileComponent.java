@@ -99,13 +99,14 @@ public class AnnotationFileComponent {
             log.error("获取文件预览外链失败{}", e.getMessage());
             return signedUrl;
         }
-        String encodedPath;
-        try {
-            encodedPath = URLDecoder.decode(signedUrl, "UTF-8");
-        } catch (UnsupportedEncodingException e) {
-            throw new RuntimeException(e);
-        }
-        return encodedPath;
+        return signedUrl;
+//        String encodedPath;
+//        try {
+//            encodedPath = URLDecoder.decode(signedUrl, "UTF-8");
+//        } catch (UnsupportedEncodingException e) {
+//            throw new RuntimeException(e);
+//        }
+//        return encodedPath;
 
     }
 
@@ -135,9 +136,15 @@ public class AnnotationFileComponent {
             return combinedResult;
         }
 
+        // 支持的图片格式
         Set<String> SUPPORTED_IMAGE_SUFFIXES = new HashSet<>(Arrays.asList(
                 "jpg", "jpeg", "png", "bmp", "gif"
         ));
+        // 新增：支持的视频格式（所有常见视频）
+        Set<String> SUPPORTED_VIDEO_SUFFIXES = new HashSet<>(Arrays.asList(
+                "mp4", "avi", "mov", "flv", "mkv", "wmv", "webm", "mpeg", "mpg", "m4v"
+        ));
+        // 支持的文档格式
         Set<String> SUPPORTED_DOCUMENT_SUFFIXES = new HashSet<>(Arrays.asList(
                 "docx", "pptx", "pdf"
         ));
@@ -146,17 +153,6 @@ public class AnnotationFileComponent {
         DefaultUriBuilderFactory uriBuilderFactory = new DefaultUriBuilderFactory();
         uriBuilderFactory.setEncodingMode(DefaultUriBuilderFactory.EncodingMode.VALUES_ONLY);
         restTemplate.setUriTemplateHandler(uriBuilderFactory);
-
-        // todo  文档类型在上一级做自己的处理逻辑 解耦
-//        if (mapping.getFileType() != null && SUPPORTED_DOCUMENT_SUFFIXES.contains(mapping.getFileType().toLowerCase())) {
-//            combinedResult.put("annotationAiResult", "{}");
-//            combinedResult.put("faceAiResult", "");
-//            combinedResult.put("locationInfo", "");
-//            combinedResult.put("personNames", "");
-//            combinedResult.put("eventInfo", "");
-//            combinedResult.put("relatedThemes", "");
-//            return combinedResult;
-//        }
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
@@ -208,8 +204,11 @@ public class AnnotationFileComponent {
 
             List<String> faceList = new ArrayList<>();
             String fileTypeLower = mapping.getFileType() == null ? "" : mapping.getFileType().toLowerCase();
-            if (SUPPORTED_IMAGE_SUFFIXES.contains(fileTypeLower)) {
-                // 调用人脸识别接口
+            // 图片 OR 视频 → 都调用人脸识别接口
+            boolean isImageOrVideo = SUPPORTED_IMAGE_SUFFIXES.contains(fileTypeLower)
+                    || SUPPORTED_VIDEO_SUFFIXES.contains(fileTypeLower);
+            if (isImageOrVideo) {
+                // 调用人脸识别接口（图片 + 视频都走这里）
                 String urlWithParamsFace = UriComponentsBuilder.fromHttpUrl(aiPostUrlFace)
                         .queryParam("image_url", getSignedUrlFromMinioPath(mapping.getMinioPath()))
                         .toUriString();
@@ -221,20 +220,18 @@ public class AnnotationFileComponent {
                     if (resultFace instanceof List<?>) {
                         faceList = (List<String>) resultFace;
                     } else {
-                        // 类型不符时的处理（如日志记录）
                         faceList = Collections.emptyList();
                         System.err.println("name_lst 不是 List 类型，无法解析名字");
                     }
-                    System.out.println(faceList);
+                    System.out.println("人脸识别结果：" + faceList);
                 }
             } else {
-                // 非图片：记录日志，人脸结果返回空字符串
+                // 非图片/视频：跳过人脸识别
                 faceList = Collections.emptyList();
-                System.out.println("文件：" + getSignedUrlFromMinioPath(mapping.getMinioPath()) + "，后缀" + mapping.getFileType() + "不是支持的图片格式，跳过人脸识别接口");
+                System.out.println("文件：" + getSignedUrlFromMinioPath(mapping.getMinioPath()) + "，后缀" + mapping.getFileType() + "不是图片/视频，跳过人脸识别接口");
             }
 
             try {
-                // 用 ObjectMapper 将 Map 序列化为 JSON 字符串
                 annotationStr = new ObjectMapper().writeValueAsString(resultAnnotation);
                 faceStr = String.join(",", faceList);
                 filenameStr = new ObjectMapper().writeValueAsString(resultFilename);

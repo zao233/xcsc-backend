@@ -250,9 +250,16 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
                 continue;
             }
 
-            // 如果AI调用失败：跳过本条（也可在此处将状态标记为失败）
+            // 如果 AI 调用失败：标记为失败状态并落库
             if (value.containsKey("error")) {
-                log.warn("AI标注失败，id={}, error={}", item.getId(), value.get("error"));
+                log.warn("AI 标注失败，id={}, error={}", item.getId(), value.get("error"));
+                // 设置失败状态并更新数据库
+                FilePathMapping failedMapping = new FilePathMapping();
+                failedMapping.setId(item.getId());
+                failedMapping.setAnnotationStatus("3");
+                failedMapping.setUpdateBy("AI");
+                failedMapping.setUpdateTime(new Date());
+                this.updateOneRecordInNewTransaction(failedMapping);
                 continue;
             }
 

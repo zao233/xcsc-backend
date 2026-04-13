@@ -9,6 +9,7 @@ import io.minio.StatObjectArgs;
 import io.minio.StatObjectResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,7 +22,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -98,31 +101,27 @@ public class FileController extends BaseController {
                       @RequestParam("filePath") String filePath,
                       HttpServletRequest request,
                       HttpServletResponse response) {
-        if (StringUtils.isBlank(filePath)) {
+        if (StringUtils.isAnyBlank(filePath, bucketName)) {
             response.setStatus(HttpStatus.BAD_REQUEST.value());
             return;
         }
-
-        if (StringUtils.isBlank(bucketName)) {
-            response.setStatus(HttpStatus.BAD_REQUEST.value());
-            return;
-        }
-
-        String decodedBucket = URLDecoder.decode(bucketName, StandardCharsets.UTF_8);
-        String objectKey = URLDecoder.decode(filePath, StandardCharsets.UTF_8);
 //        String decodedBucket = bucketName;
 //        String objectKey = filePath;
+
+        String decodedBucket = URLDecoder.decode(bucketName, StandardCharsets.UTF_8);
+        filePath = filePath.replace("+", "%2B");
+        String objectKey = URLDecoder.decode(filePath, StandardCharsets.UTF_8);
+//        objectKey = URLDecoder.decode(objectKey, StandardCharsets.UTF_8);
         String range = request.getHeader(HttpHeaders.RANGE);
 
         try {
+            // 1. 获取文件元信息
             StatObjectResponse stat = minioClient.statObject(
                     StatObjectArgs.builder().bucket(decodedBucket).object(objectKey).build()
             );
 
-            String contentType = stat.contentType();
-            if (StringUtils.isBlank(contentType)) {
-                contentType = MediaType.APPLICATION_OCTET_STREAM_VALUE;
-            }
+            // 2. 设置基础响应头
+            String contentType = StringUtils.defaultIfBlank(stat.contentType(), MediaType.APPLICATION_OCTET_STREAM_VALUE);
             response.setHeader(HttpHeaders.CONTENT_TYPE, contentType);
             response.setHeader(HttpHeaders.CACHE_CONTROL, "private, max-age=300");
             response.setHeader(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS,
@@ -133,31 +132,29 @@ public class FileController extends BaseController {
                     .bucket(decodedBucket)
                     .object(objectKey);
 
+            // 3. 处理分片 Range
+            long fileSize = stat.size();
             if (StringUtils.isNotBlank(range) && range.startsWith("bytes=")) {
-                long size = stat.size();
-                long start;
-                long end;
-
+                long start, end;
                 String spec = range.substring("bytes=".length()).trim();
                 String[] parts = spec.split("-", 2);
-                String startStr = parts.length > 0 ? parts[0].trim() : "";
+                String startStr = parts[0].trim();
                 String endStr = parts.length > 1 ? parts[1].trim() : "";
 
                 if (StringUtils.isBlank(startStr)) {
                     long suffixLen = Long.parseLong(endStr);
-                    start = Math.max(0, size - suffixLen);
-                    end = size - 1;
+                    start = Math.max(0, fileSize - suffixLen);
+                    end = fileSize - 1;
                 } else {
                     start = Long.parseLong(startStr);
-                    end = StringUtils.isBlank(endStr) ? (size - 1) : Long.parseLong(endStr);
-                    if (end >= size) {
-                        end = size - 1;
-                    }
+                    end = StringUtils.isBlank(endStr) ? (fileSize - 1) : Long.parseLong(endStr);
+                    end = Math.min(end, fileSize - 1);
                 }
 
-                if (start < 0 || start >= size || end < start) {
+                // 范围非法
+                if (start < 0 || start >= fileSize || end < start) {
                     response.setStatus(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE.value());
-                    response.setHeader(HttpHeaders.CONTENT_RANGE, "bytes */" + size);
+                    response.setHeader(HttpHeaders.CONTENT_RANGE, "bytes */" + fileSize);
                     return;
                 }
 
@@ -165,19 +162,40 @@ public class FileController extends BaseController {
                 getBuilder.offset(start).length(length);
 
                 response.setStatus(HttpStatus.PARTIAL_CONTENT.value());
-                response.setHeader(HttpHeaders.CONTENT_RANGE, "bytes " + start + "-" + end + "/" + size);
+                response.setHeader(HttpHeaders.CONTENT_RANGE, String.format("bytes %d-%d/%d", start, end, fileSize));
                 response.setHeader(HttpHeaders.CONTENT_LENGTH, String.valueOf(length));
             } else {
                 response.setStatus(HttpStatus.OK.value());
-                response.setHeader(HttpHeaders.CONTENT_LENGTH, String.valueOf(stat.size()));
+                response.setHeader(HttpHeaders.CONTENT_LENGTH, String.valueOf(fileSize));
             }
 
-            try (InputStream in = minioClient.getObject(getBuilder.build())) {
-                in.transferTo(response.getOutputStream());
-                response.flushBuffer();
+            // 4. 流式传输（优化版，分步拷贝，更容易捕获断开异常）
+            try (InputStream in = minioClient.getObject(getBuilder.build());
+                 OutputStream out = response.getOutputStream()) {
+
+                byte[] buffer = new byte[8192]; // 8K 缓冲区
+                int len;
+                while ((len = in.read(buffer)) != -1) {
+                    out.write(buffer, 0, len);
+                }
+                out.flush();
+            }
+
+        } catch (IOException e) {
+            // ✅ 关键：客户端断开连接（ClientAbortException），只打印简易日志，不打堆栈
+            if (e.getClass().getSimpleName().contains("ClientAbort")
+                    || e.getMessage().contains("你的主机中的软件中止了一个已建立的连接")
+                    || e.getMessage().contains("Connection reset by peer")
+                    || e.getMessage().contains("Broken pipe")) {
+                log.debug("客户端主动断开连接，文件传输中断：bucket={}, key={}", decodedBucket, objectKey);
+            } else {
+                // 真正的 IO 异常（MinIO 故障、服务器网络问题）才记录 warn
+                log.warn("文件流传输IO异常：bucket={}, key={}, err={}", decodedBucket, objectKey, e.getMessage());
+                response.setStatus(HttpStatus.INTERNAL_SERVER_ERROR.value());
             }
         } catch (Exception e) {
-            log.error("MinIO proxy失败, bucket={}, objectKey={}, err={}", decodedBucket, objectKey, e.getMessage(), e);
+            // 文件不存在、权限等异常
+            log.warn("MinIO代理失败：bucket={}, key={}, err={}", decodedBucket, objectKey, e.getMessage());
             response.setStatus(HttpStatus.NOT_FOUND.value());
         }
     }
