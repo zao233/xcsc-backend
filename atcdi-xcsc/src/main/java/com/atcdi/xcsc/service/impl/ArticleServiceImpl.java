@@ -225,4 +225,29 @@ public class ArticleServiceImpl implements IArticleService
     public List<Map<String, Object>> countArticleStatusByDept() {
         return articleMapper.countArticleStatusByDept();
     }
+
+    /**
+     * 审批稿件（只更新审批相关字段）
+     * 
+     * @param article 稿件审批信息
+     * @return 结果
+     */
+    @Override
+    public int approvalArticle(Article article) {
+        // 校验稿件是否存在
+        Article existArticle = articleMapper.selectArticleById(article.getId());
+        if (existArticle == null) {
+            throw new RuntimeException("稿件不存在");
+        }
+        
+        // 创建新的Article对象，只设置审批相关字段
+        Article approvalArticle = new Article();
+        approvalArticle.setId(article.getId());
+        approvalArticle.setApprovalStatus(article.getApprovalStatus());
+        approvalArticle.setApprover(article.getApprover());
+        approvalArticle.setApprovalTime(article.getApprovalTime());
+        approvalArticle.setApprovalComments(article.getApprovalComments());
+        
+        return articleMapper.updateArticle(approvalArticle);
+    }
 }

@@ -106,4 +106,12 @@ public interface IArticleService
      * @return 部门 - 通过数 - 不通过数列表
      */
     List<Map<String, Object>> countArticleStatusByDept();
+
+    /**
+     * 审批稿件（只更新审批相关字段）
+     * 
+     * @param article 稿件审批信息（必须包含：id、approvalStatus，可选：approvalComments）
+     * @return 结果
+     */
+    int approvalArticle(Article article);
 }

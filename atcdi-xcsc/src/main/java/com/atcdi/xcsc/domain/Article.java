@@ -1,11 +1,14 @@
 package com.atcdi.xcsc.domain;
 
+import com.alibaba.druid.util.DaemonThreadFactory;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Data;
 import org.apache.commons.lang3.builder.ToStringBuilder;
 import org.apache.commons.lang3.builder.ToStringStyle;
 import com.atcdi.common.annotation.Excel;
 import com.atcdi.common.core.domain.BaseEntity;
 
+import java.util.Date;
 import java.util.List;
 
 /**
@@ -59,8 +62,9 @@ public class Article extends BaseEntity
     private String approver;
 
     /** 审批时间 */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     @Excel(name = "审批时间")
-    private String approvalTime;
+    private Date approvalTime;
 
     /** 审批意见 */
     @Excel(name = "审批意见")
@@ -122,12 +126,12 @@ public class Article extends BaseEntity
     {
         return content;
     }
-    public void setapprovalStatus(Long approvalStatus)
+    public void setApprovalStatus(Long approvalStatus)
     {
         this.approvalStatus = approvalStatus;
     }
 
-    public Long getapprovalStatus()
+    public Long getApprovalStatus()
     {
         return approvalStatus;
     }
@@ -158,12 +162,12 @@ public class Article extends BaseEntity
     {
         return approver;
     }
-    public void setApprovalTime(String approvalTime)
+    public void setApprovalTime(Date approvalTime)
     {
         this.approvalTime = approvalTime;
     }
 
-    public String getApprovalTime()
+    public Date getApprovalTime()
     {
         return approvalTime;
     }
@@ -191,7 +195,7 @@ public class Article extends BaseEntity
                 .append("id", getId())
                 .append("title", getTitle())
                 .append("content", getContent())
-                .append("approvalStatus", getapprovalStatus())
+                .append("approvalStatus", getApprovalStatus())
                 .append("authorName", getAuthorName())
                 .append("createTime", getCreateTime())
                 .append("createBy", getCreateBy())

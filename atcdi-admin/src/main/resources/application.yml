@@ -156,12 +156,12 @@ xss:
 
 # minio配置
 minio:
-  url: http:/172.16.133.149:9000
+  url: http://172.16.133.149:9000
   accessKey: minio@admin
   secretKey: minio@admin@secret
   bucketName: test
   CoverBucketName: testcover
-  publicUrl: http:/172.16.133.149:9000
+  publicUrl: https://digit.atcdi.com.cn:60/xcsc-minio
 
 upload:
   temp:

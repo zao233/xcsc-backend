@@ -411,8 +411,10 @@ public class MinioSysFileServiceImpl implements ISysFileService {
      */
     public String upload(MultipartFile file, String filePath, String bucketName) {
         String previewUrl = uploadCommon(file, filePath, bucketName);
+        System.out.println("previewUrl"+previewUrl);
         // 替换成公网访问地址
         String newPreviewUrl = StringUtils.substringBefore(previewUrl, "?").replace(minioConfig.getUrl(), minioConfig.getPublicUrl());
+        System.out.println("newPreviewUrl"+newPreviewUrl);
         return newPreviewUrl;
     }
 

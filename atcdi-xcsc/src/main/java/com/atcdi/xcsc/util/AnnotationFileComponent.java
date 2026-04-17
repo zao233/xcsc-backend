@@ -16,7 +16,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.DefaultUriBuilderFactory;
 import org.springframework.web.util.UriComponentsBuilder;
-
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
 import java.util.*;
@@ -42,6 +43,8 @@ public class AnnotationFileComponent {
     private String aiPostUrlSearch;
     @Value(value = "${ai.url_analysis_filename}")
     private String aiPostUrlFilename;
+
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     /**
      * 工具方法：获取文件后缀（包含"."，如".jpg"）
@@ -162,8 +165,9 @@ public class AnnotationFileComponent {
                 .queryParam("file_url", getSignedUrlFromMinioPath(mapping.getMinioPath()))
                 .toUriString();
 
+        String safeFileName = mapping.getFileName().replace("\"", "").replace("“", "").replace("”", "");
         String urlWithParamsFilename = UriComponentsBuilder.fromHttpUrl(aiPostUrlFilename)
-                .queryParam("file_name", mapping.getFileName())
+                .queryParam("file_name", safeFileName)
                 .toUriString();
 
         HttpEntity<String> entity = new HttpEntity<>(headers);
@@ -174,6 +178,7 @@ public class AnnotationFileComponent {
         String annotationStr;
         String faceStr;
         String filenameStr;
+        Object data = null;
 
         try {
             // 调用自动标注接口
@@ -185,17 +190,25 @@ public class AnnotationFileComponent {
             }
 
             // 调用文件名解析接口
-            ResponseEntity<AjaxResult> responseFilename = restTemplate.getForEntity(
-                    urlWithParamsFilename, AjaxResult.class);
-            if (SUCCESS == responseFilename.getStatusCode().value() && responseFilename.getBody() != null) {
-                resultFilename = responseFilename.getBody().get("data");
+            String rawResponse = restTemplate.getForObject(urlWithParamsFilename, String.class);
+            if (rawResponse != null && rawResponse.contains("data")) {
+                Map<String, Object> resultMap = objectMapper.readValue(
+                        rawResponse,
+                        new TypeReference<Map<String, Object>>() {}
+                );
+                data = resultMap.get("data");
             }
+//            ResponseEntity<AjaxResult> responseFilename = restTemplate.getForEntity(
+//                    urlWithParamsFilename, AjaxResult.class);
+//            if (SUCCESS == responseFilename.getStatusCode().value() && responseFilename.getBody() != null) {
+//                resultFilename = responseFilename.getBody().get("data");
+//            }
 
             String locationInfoStr = "";
             String personNamesStr = "";
             String eventInfoStr = "";
-            if (resultFilename instanceof Map) {
-                Map<String, Object> fileMap = (Map<String, Object>) resultFilename;
+            if (data instanceof Map) {
+                Map<String, Object> fileMap = (Map<String, Object>) data;
                 locationInfoStr = (String) fileMap.getOrDefault("locationInfo", "");
                 personNamesStr = (String) fileMap.getOrDefault("personNames", "");
                 eventInfoStr = (String) fileMap.getOrDefault("eventInfo", "");

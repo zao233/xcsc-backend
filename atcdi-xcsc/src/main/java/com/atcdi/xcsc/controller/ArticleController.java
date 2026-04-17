@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 import com.atcdi.common.core.domain.model.LoginUser;
+import com.atcdi.common.utils.DateUtils;
 import com.atcdi.common.utils.file.UploadFileValidateUtils;
 import com.atcdi.xcsc.domain.FilePathMapping;
 import com.atcdi.xcsc.domain.FolderPath;
@@ -32,7 +33,7 @@ import com.atcdi.common.utils.poi.ExcelUtil;
 import com.atcdi.common.core.page.TableDataInfo;
 import org.springframework.web.multipart.MultipartFile;
 
-import static com.atcdi.xcsc.util.Html2WordUtil.createWordForHtml;
+import com.atcdi.xcsc.util.Html2WordUtil;
 
 /**
  * 稿件Controller
@@ -55,6 +56,8 @@ public class ArticleController extends BaseController
 
     @Autowired
     private FilePathMappingMapper filePathMappingMapper;
+    @Autowired
+    private Html2WordUtil html2WordUtil;
 
     private String bucketName = "article-image";
 
@@ -137,7 +140,7 @@ public class ArticleController extends BaseController
             String columnOrnamentUrl = article.getColumnOrnamentUrl();
 
             // 生成Word并获取字节数组
-            byte[] wordBytes = createWordForHtml(htmlContent, filename, columnOrnamentUrl);
+            byte[] wordBytes = html2WordUtil.createWordForHtml(htmlContent, filename, columnOrnamentUrl);
 
             // 处理文件名中文乱码
             String encodedFilename = URLEncoder.encode(filename, "UTF-8").replaceAll("\\+", "%20");
@@ -329,8 +332,6 @@ public class ArticleController extends BaseController
         article.setContent(content);
         article.setReviewer(reviewer);
         article.setFinalReviewer(finalReviewer);
-        // 兼容旧字段：reviewer 仍写入 approver
-        article.setApprover(reviewer);
 
         // 封面图：必须是图片
         if (file != null && !file.isEmpty()) {
@@ -387,11 +388,15 @@ public class ArticleController extends BaseController
     @PutMapping("/approval")
     public AjaxResult approval(@RequestBody Article article)
     {
-        int result = articleService.updateArticle(article);
-        FilePathMapping filePathMapping = new FilePathMapping();
-        filePathMapping.setArticleStatus(1);
-        filePathMappingMapper.updateFilePathMapping(filePathMapping);
-
+        if (article.getId() == null) {
+            return error("稿件ID不能为空");
+        }
+        if (article.getApprovalStatus() == null) {
+            return error("审批状态不能为空");
+        }
+        article.setApprover(getUsername());
+        article.setApprovalTime(new Date());
+        int result = articleService.approvalArticle(article);
         return toAjax(result);
     }
 

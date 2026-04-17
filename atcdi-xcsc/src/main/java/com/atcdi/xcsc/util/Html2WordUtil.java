@@ -12,14 +12,24 @@ import org.jsoup.nodes.TextNode;
 import java.io.*;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLEncoder;
 import org.apache.poi.common.usermodel.PictureType;
+import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import com.atcdi.xcsc.util.AnnotationFileComponent;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
 
 /**
  * HTML(图文) 转 Word 工具类
 */
+@Component
 public class Html2WordUtil {
+    // 注入使用
+    @Autowired
+    private AnnotationFileComponent annotationFileComponent;
 
     // 正则表达式匹配style中的属性值
 //    private static final Pattern PATTERN_TEXT_INDENT = Pattern.compile("text-indent\\s*:\\s*(\\d+(?:\\.\\d+)?)\\s*pt");
@@ -38,7 +48,7 @@ public class Html2WordUtil {
      * @param htmlContent 带图片的HTML内容
      * @return word字节数组
      */
-    public static byte[] convertHtmlToWordBytes(String htmlContent) throws Exception {
+    public byte[] convertHtmlToWordBytes(String htmlContent) throws Exception {
         if (StringUtils.isBlank(htmlContent)) {
             throw new IllegalArgumentException("HTML内容不能为空！");
         }
@@ -62,7 +72,7 @@ public class Html2WordUtil {
      * @param htmlContent 带图片的HTML内容
      * @param savePath 保存路径 例：D:/test/导出文档.docx 或 /usr/local/file/图文.docx
      */
-    public static void convertHtmlToWordFile(String htmlContent, String savePath) throws Exception {
+    public void convertHtmlToWordFile(String htmlContent, String savePath) throws Exception {
         byte[] wordBytes = convertHtmlToWordBytes(htmlContent);
         // 确保父目录存在
         File saveFile = new File(savePath);
@@ -78,7 +88,7 @@ public class Html2WordUtil {
     /**
      * 核心解析逻辑：Jsoup解析HTML，把文本和图片写入Word（修复换行问题）
      */
-    private static void parseHtmlToDoc(XWPFDocument wordDoc, String htmlContent) throws Exception {
+    private void parseHtmlToDoc(XWPFDocument wordDoc, String htmlContent) throws Exception {
         // Jsoup解析HTML
         Document jsoupDoc = Jsoup.parse(htmlContent);
         Element body = jsoupDoc.body();
@@ -89,7 +99,7 @@ public class Html2WordUtil {
     /**
      * 递归解析节点列表，为块级元素创建新段落，保留换行格式
      */
-    private static void parseNodesToDoc(XWPFDocument wordDoc, Iterable<Node> nodes) throws Exception {
+    private void parseNodesToDoc(XWPFDocument wordDoc, Iterable<Node> nodes) throws Exception {
         XWPFParagraph currentParagraph = null;
         XWPFRun currentRun = null;
 
@@ -179,7 +189,7 @@ public class Html2WordUtil {
     /**
      * 解析段落样式：text-align（对齐）、text-indent（首行缩进）
      */
-    private static void parseParagraphStyle(XWPFParagraph paragraph, Element ele) {
+    private void parseParagraphStyle(XWPFParagraph paragraph, Element ele) {
         String style = ele.attr("style") == null ? "" : ele.attr("style").toLowerCase();
 
         // 1. 解析对齐方式（新增对justify的处理）
@@ -217,7 +227,7 @@ public class Html2WordUtil {
     /**
      * 解析行内样式：font-size、font-family
      */
-    private static void parseInlineStyle(XWPFRun run, Element ele) {
+    private void parseInlineStyle(XWPFRun run, Element ele) {
         String style = ele.attr("style").toLowerCase();
 
         // 1. 解析字体大小（font-size）
@@ -246,7 +256,7 @@ public class Html2WordUtil {
     /**
      * 字体名称映射：将HTML中的字体名转换为Word支持的字体名
      */
-    private static String mapFontFamily(String fontFamily) {
+    private String mapFontFamily(String fontFamily) {
         if (fontFamily.contains("仿宋")) {
             return "方正仿宋_GBK";
         } else if (fontFamily.contains("黑体")) {
@@ -264,7 +274,7 @@ public class Html2WordUtil {
     /**
      * 处理图片节点，适配居中样式
      */
-    private static void handleImageNode(XWPFDocument wordDoc, Element imgEle, XWPFParagraph currentPara, XWPFRun currentRun) throws Exception {
+    private void handleImageNode(XWPFDocument wordDoc, Element imgEle, XWPFParagraph currentPara, XWPFRun currentRun) throws Exception {
         String imgSrc = imgEle.attr("src");
         if (StringUtils.isBlank(imgSrc)) {
             return;
@@ -312,7 +322,7 @@ public class Html2WordUtil {
     /**
      * 判断图片是否居中对齐
      */
-    private static boolean isImageCenterAligned(Element imgEle) {
+    private boolean isImageCenterAligned(Element imgEle) {
         // 1. 检查图片自身的style属性
         String style = imgEle.attr("style").toLowerCase();
         if (style.contains("text-align:center") || style.contains("margin:auto") ||
@@ -357,7 +367,7 @@ public class Html2WordUtil {
     /**
      * 获取图片尺寸（处理px单位和纯数字）
      */
-    private static int getImageSize(String sizeAttr, int defaultValue) {
+    private int getImageSize(String sizeAttr, int defaultValue) {
         if (StringUtils.isBlank(sizeAttr)) {
             return defaultValue;
         }
@@ -397,7 +407,7 @@ public class Html2WordUtil {
 //            return ParagraphAlignment.LEFT;
 //        }
 //    }
-    private static ParagraphAlignment getParagraphAlignment(Element ele) {
+    private ParagraphAlignment getParagraphAlignment(Element ele) {
         // 从style或单独的align属性获取对齐方式
         String align = ele.attr("align") == null ? "" : ele.attr("align").toLowerCase();
         if (align.isEmpty() && ele.hasAttr("style")) {
@@ -426,7 +436,7 @@ public class Html2WordUtil {
     /**
      * 判断是否为HTML块级元素
      */
-    private static boolean isBlockElement(String tagName) {
+    private boolean isBlockElement(String tagName) {
         return "p".equals(tagName) || "div".equals(tagName) ||
                 "h1".equals(tagName) || "h2".equals(tagName) ||
                 "h3".equals(tagName) || "h4".equals(tagName) ||
@@ -475,7 +485,7 @@ public class Html2WordUtil {
     /**
      * 递归解析HTML节点，区分 文本节点、图片节点、换行节点
      */
-    private static void parseNode(XWPFDocument wordDoc, XWPFParagraph currentPara, XWPFRun run, Node node) throws Exception {
+    private void parseNode(XWPFDocument wordDoc, XWPFParagraph currentPara, XWPFRun run, Node node) throws Exception {
         // 处理【纯文本】
         if (node instanceof TextNode) {
             String text = ((TextNode) node).text().trim();
@@ -514,7 +524,7 @@ public class Html2WordUtil {
     /**
      * 下载网络图片并插入到Word的当前段落中（默认尺寸）
      */
-    private static void insertNetImageToRun(XWPFRun run, String imgUrl) throws Exception {
+    private void insertNetImageToRun(XWPFRun run, String imgUrl) throws Exception {
         insertNetImageToRun(run, imgUrl, 300, 200);
     }
 
@@ -525,9 +535,31 @@ public class Html2WordUtil {
      * @param width 宽度(px)
      * @param height 高度(px)
      */
-    private static void insertNetImageToRun(XWPFRun run, String imgUrl, int width, int height) throws Exception {
+    private void insertNetImageToRun(XWPFRun run, String imgUrl, int width, int height) throws Exception {
+        // 修复：正确拆分 URL，只编码路径部分，不破坏协议/域名/端口
         URL url = new URL(imgUrl);
-        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+        String protocol = url.getProtocol();
+        String host = url.getHost();
+        int port = url.getPort();
+        String path = url.getPath();
+//        String encodedPath = annotationFileComponent.getSignedUrlFromMinioPath(path);
+
+        // 只对路径做UTF-8编码，并处理空格为%20
+        String encodedPath = URLEncoder.encode(path, StandardCharsets.UTF_8.name())
+                .replace("%2F", "/")  // 还原路径分隔符
+                .replace("+", "%20"); // 空格标准编码
+
+        // 拼接完整合法URL
+        String encodedUrl;
+        if (port == -1) {
+            encodedUrl = protocol + "://" + host + encodedPath;
+        } else {
+            encodedUrl = protocol + "://" + host + ":" + port + encodedPath;
+        }
+
+        // 以下代码完全保持你原来的不变
+        URL realUrl = new URL(encodedUrl);
+        HttpURLConnection conn = (HttpURLConnection) realUrl.openConnection();
         conn.setConnectTimeout(6000);
         conn.setReadTimeout(6000);
         conn.setRequestMethod("GET");
@@ -549,7 +581,7 @@ public class Html2WordUtil {
      * @return Word文档的字节数组，供接口返回给前端下载
      * @throws Exception 抛出异常，让接口层统一处理
      */
-    public static byte[] createWordForHtml(String html, String fileName, String columnOrnamentUrl) throws Exception {
+    public byte[] createWordForHtml(String html, String fileName, String columnOrnamentUrl) throws Exception {
         // 创建标准的XWPFDocument（docx格式）
         XWPFDocument wordDoc = new XWPFDocument();
 
