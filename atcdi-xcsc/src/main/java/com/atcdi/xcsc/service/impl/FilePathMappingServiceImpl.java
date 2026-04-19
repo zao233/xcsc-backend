@@ -379,7 +379,7 @@ public class FilePathMappingServiceImpl implements IFilePathMappingService {
             throw new Exception("当前文件夹下，您无操作权限");
         }
         filePathMapping.setUpdateTime(DateUtils.getNowDate());
-//        filePathMapping.setUpdateBy(getUsername());
+        filePathMapping.setUpdateBy(getUsername());
         return filePathMappingMapper.updateFilePathMapping(filePathMapping);
     }
 
