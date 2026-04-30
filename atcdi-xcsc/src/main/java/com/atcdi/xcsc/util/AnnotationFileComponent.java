@@ -291,6 +291,59 @@ public class AnnotationFileComponent {
         return resultMap;
     }
 
+    public List<Long> requestAiSearchIds(String query, Integer topK) {
+        if (query == null || query.trim().isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        DefaultUriBuilderFactory uriBuilderFactory = new DefaultUriBuilderFactory();
+        uriBuilderFactory.setEncodingMode(DefaultUriBuilderFactory.EncodingMode.VALUES_ONLY);
+        restTemplate.setUriTemplateHandler(uriBuilderFactory);
+
+        log.info("后端接收的搜索词：{}", query);
+
+        String urlWithParamsSearch = UriComponentsBuilder.fromHttpUrl(aiPostUrlSearch)
+                .queryParam("query", query)
+                .toUriString();
+
+        ResponseEntity<AjaxResult> responseSearch =
+                restTemplate.getForEntity(urlWithParamsSearch, AjaxResult.class);
+
+        Object resultSearch = null;
+        if (responseSearch.getStatusCode().is2xxSuccessful() && responseSearch.getBody() != null) {
+            resultSearch = responseSearch.getBody().get("data");
+        }
+
+        if (!(resultSearch instanceof List<?>)) {
+            log.warn("milvus_search 返回数据为空或类型异常，query={}, data={}", query, resultSearch);
+            return Collections.emptyList();
+        }
+
+        List<Long> searchList = ((List<?>) resultSearch).stream()
+                .map(this::toLongId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+
+        if (topK != null && topK > 0 && searchList.size() > topK) {
+            return searchList.subList(0, topK);
+        }
+        return searchList;
+    }
+
+    private Long toLongId(Object id) {
+        if (id instanceof Number) {
+            return ((Number) id).longValue();
+        }
+        if (id instanceof String) {
+            try {
+                return Long.parseLong(((String) id).trim());
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
+        return null;
+    }
+
     /**
      * Ai搜索调用
      */

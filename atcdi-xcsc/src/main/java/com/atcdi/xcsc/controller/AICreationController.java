@@ -2,12 +2,17 @@ package com.atcdi.xcsc.controller;
 
 import cn.hutool.http.HttpUtil;
 import com.atcdi.common.core.domain.AjaxResult;
+import com.atcdi.xcsc.domain.video.VideoAssetSearchRequest;
+import com.atcdi.xcsc.domain.video.VideoShotDto;
+import com.atcdi.xcsc.domain.video.VideoStoryboardRequest;
+import com.atcdi.xcsc.service.IVideoCreationService;
 import com.atcdi.xcsc.service.impl.MinioSysFileServiceImpl;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 
@@ -21,6 +26,9 @@ public class AICreationController {
 
     @Autowired
     private MinioSysFileServiceImpl minioSysFileService;
+
+    @Autowired
+    private IVideoCreationService videoCreationService;
 
     @GetMapping("/generate-image")
     public Map<String, Object> generate(
@@ -97,5 +105,27 @@ public class AICreationController {
             e.printStackTrace();
             return AjaxResult.error("图片上传失败：" + e.getMessage());
         }
+    }
+
+    @PostMapping("/video/storyboard")
+    public AjaxResult generateVideoStoryboard(@RequestBody VideoStoryboardRequest request) {
+        if (request == null || request.getScript() == null || request.getScript().trim().isEmpty()) {
+            return AjaxResult.error("script不能为空");
+        }
+        List<VideoShotDto> shots = videoCreationService.generateStoryboard(request);
+        Map<String, Object> data = new HashMap<>();
+        data.put("shots", shots);
+        return AjaxResult.success("分镜生成成功", data);
+    }
+
+    @PostMapping("/video/search-assets")
+    public AjaxResult searchVideoAssets(@RequestBody VideoAssetSearchRequest request) {
+        if (request == null || request.getShots() == null || request.getShots().isEmpty()) {
+            return AjaxResult.error("shots不能为空");
+        }
+        List<VideoShotDto> shots = videoCreationService.searchAssets(request);
+        Map<String, Object> data = new HashMap<>();
+        data.put("shots", shots);
+        return AjaxResult.success("素材匹配成功", data);
     }
 }
