@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.atcdi.xcsc.mapper.VideoCreationTaskMapper">
+
+    <resultMap type="VideoCreationTask" id="VideoCreationTaskResult">
+        <result property="id" column="id"/>
+        <result property="taskId" column="task_id"/>
+        <result property="title" column="title"/>
+        <result property="status" column="status"/>
+        <result property="progress" column="progress"/>
+        <result property="message" column="message"/>
+        <result property="requestJson" column="request_json"/>
+        <result property="shotCount" column="shot_count"/>
+        <result property="resolution" column="resolution"/>
+        <result property="outputUrl" column="output_url"/>
+        <result property="outputBucket" column="output_bucket"/>
+        <result property="outputObject" column="output_object"/>
+        <result property="outputMaterialId" column="output_material_id"/>
+        <result property="errorMessage" column="error_message"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+    </resultMap>
+
+    <sql id="selectVideoCreationTaskVo">
+        select id,
+               task_id,
+               title,
+               status,
+               progress,
+               message,
+               request_json,
+               shot_count,
+               resolution,
+               output_url,
+               output_bucket,
+               output_object,
+               output_material_id,
+               error_message,
+               create_by,
+               create_time,
+               update_by,
+               update_time
+        from video_creation_task
+    </sql>
+
+    <insert id="insertVideoCreationTask" parameterType="VideoCreationTask" useGeneratedKeys="true" keyProperty="id">
+        insert into video_creation_task
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="taskId != null and taskId != ''">task_id,</if>
+            <if test="title != null and title != ''">title,</if>
+            <if test="status != null and status != ''">status,</if>
+            <if test="progress != null">progress,</if>
+            <if test="message != null">message,</if>
+            <if test="requestJson != null">request_json,</if>
+            <if test="shotCount != null">shot_count,</if>
+            <if test="resolution != null and resolution != ''">resolution,</if>
+            <if test="outputUrl != null and outputUrl != ''">output_url,</if>
+            <if test="outputBucket != null and outputBucket != ''">output_bucket,</if>
+            <if test="outputObject != null and outputObject != ''">output_object,</if>
+            <if test="outputMaterialId != null">output_material_id,</if>
+            <if test="errorMessage != null">error_message,</if>
+            <if test="createBy != null and createBy != ''">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null and updateBy != ''">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="taskId != null and taskId != ''">#{taskId},</if>
+            <if test="title != null and title != ''">#{title},</if>
+            <if test="status != null and status != ''">#{status},</if>
+            <if test="progress != null">#{progress},</if>
+            <if test="message != null">#{message},</if>
+            <if test="requestJson != null">#{requestJson},</if>
+            <if test="shotCount != null">#{shotCount},</if>
+            <if test="resolution != null and resolution != ''">#{resolution},</if>
+            <if test="outputUrl != null and outputUrl != ''">#{outputUrl},</if>
+            <if test="outputBucket != null and outputBucket != ''">#{outputBucket},</if>
+            <if test="outputObject != null and outputObject != ''">#{outputObject},</if>
+            <if test="outputMaterialId != null">#{outputMaterialId},</if>
+            <if test="errorMessage != null">#{errorMessage},</if>
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null and updateBy != ''">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+        </trim>
+    </insert>
+
+    <select id="selectVideoCreationTaskByTaskId" parameterType="String" resultMap="VideoCreationTaskResult">
+        <include refid="selectVideoCreationTaskVo"/>
+        where task_id = #{taskId}
+    </select>
+
+    <update id="updateVideoCreationTask" parameterType="VideoCreationTask">
+        update video_creation_task
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="title != null and title != ''">title = #{title},</if>
+            <if test="status != null and status != ''">status = #{status},</if>
+            <if test="progress != null">progress = #{progress},</if>
+            <if test="message != null">message = #{message},</if>
+            <if test="requestJson != null">request_json = #{requestJson},</if>
+            <if test="shotCount != null">shot_count = #{shotCount},</if>
+            <if test="resolution != null and resolution != ''">resolution = #{resolution},</if>
+            <if test="outputUrl != null and outputUrl != ''">output_url = #{outputUrl},</if>
+            <if test="outputBucket != null and outputBucket != ''">output_bucket = #{outputBucket},</if>
+            <if test="outputObject != null and outputObject != ''">output_object = #{outputObject},</if>
+            <if test="outputMaterialId != null">output_material_id = #{outputMaterialId},</if>
+            <if test="errorMessage != null">error_message = #{errorMessage},</if>
+            <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+        </trim>
+        where task_id = #{taskId}
+    </update>
+
+    <update id="markStaleRunningTasksFailed">
+        update video_creation_task
+        set status = 'FAILED',
+            progress = 100,
+            message = #{message},
+            error_message = #{message},
+            update_time = now()
+        where status in ('PENDING', 'RUNNING')
+    </update>
+</mapper>

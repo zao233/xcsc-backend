@@ -1,13 +1,17 @@
 package com.atcdi.xcsc.service.impl;
 
+import com.atcdi.common.utils.SecurityUtils;
 import com.atcdi.xcsc.domain.FilePathMapping;
 import com.atcdi.xcsc.domain.video.VideoAssetSearchRequest;
 import com.atcdi.xcsc.domain.video.VideoComposeRequest;
 import com.atcdi.xcsc.domain.video.VideoComposeShotRequest;
 import com.atcdi.xcsc.domain.video.VideoComposeTaskDto;
+import com.atcdi.xcsc.domain.video.VideoCreationTask;
 import com.atcdi.xcsc.domain.video.VideoShotDto;
 import com.atcdi.xcsc.domain.video.VideoShotMaterialDto;
 import com.atcdi.xcsc.domain.video.VideoStoryboardRequest;
+import com.atcdi.xcsc.mapper.FilePathMappingMapper;
+import com.atcdi.xcsc.mapper.VideoCreationTaskMapper;
 import com.atcdi.xcsc.service.IFilePathMappingService;
 import com.atcdi.xcsc.service.IVideoCreationService;
 import com.atcdi.xcsc.util.AnnotationFileComponent;
@@ -94,6 +98,12 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
     @Autowired
     private MinioConfig minioConfig;
 
+    @Autowired
+    private VideoCreationTaskMapper videoCreationTaskMapper;
+
+    @Autowired
+    private FilePathMappingMapper filePathMappingMapper;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final Map<String, VideoComposeTaskDto> composeTasks = new ConcurrentHashMap<>();
     private final ExecutorService composeExecutor = Executors.newFixedThreadPool(2);
@@ -146,11 +156,14 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
     public VideoComposeTaskDto composeVideo(VideoComposeRequest request) {
         List<ComposeSegment> segments = resolveComposeSegments(request);
         String taskId = UUID.randomUUID().toString().replace("-", "");
-        VideoComposeTaskDto task = newTask(taskId);
-        composeTasks.put(taskId, task);
-
+        String username = currentUsername();
+        String title = normalizeTitle(request == null ? null : request.getTitle());
         String resolution = request == null ? null : request.getResolution();
-        composeExecutor.submit(() -> runComposeTask(taskId, segments, resolution));
+        VideoComposeTaskDto task = newTask(taskId, title);
+        composeTasks.put(taskId, task);
+        videoCreationTaskMapper.insertVideoCreationTask(toTaskEntity(task, request, segments.size(), resolution, username));
+
+        composeExecutor.submit(() -> runComposeTask(taskId, segments, request, resolution, title, username));
         return task;
     }
 
@@ -158,6 +171,21 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
     public VideoComposeTaskDto getComposeTask(String taskId) {
         if (isBlank(taskId)) {
             return null;
+        }
+        VideoCreationTask dbTask = videoCreationTaskMapper.selectVideoCreationTaskByTaskId(taskId);
+        if (dbTask != null) {
+            if (isRunningStatus(dbTask.getStatus()) && !composeTasks.containsKey(taskId)) {
+                dbTask.setStatus(TASK_FAILED);
+                dbTask.setProgress(100);
+                dbTask.setMessage("task interrupted");
+                dbTask.setErrorMessage("task interrupted by server restart");
+                dbTask.setUpdateBy(currentUsername());
+                dbTask.setUpdateTime(new Date());
+                videoCreationTaskMapper.updateVideoCreationTask(dbTask);
+            }
+            VideoComposeTaskDto dto = toTaskDto(dbTask);
+            composeTasks.put(taskId, dto);
+            return dto;
         }
         return composeTasks.get(taskId);
     }
@@ -208,56 +236,133 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
         return segments;
     }
 
-    private VideoComposeTaskDto newTask(String taskId) {
+    private VideoComposeTaskDto newTask(String taskId, String title) {
         Date now = new Date();
         VideoComposeTaskDto task = new VideoComposeTaskDto();
         task.setTaskId(taskId);
         task.setStatus(TASK_PENDING);
         task.setProgress(0);
-        task.setMessage("等待合成");
+        task.setMessage("waiting");
         task.setCreateTime(now);
         task.setUpdateTime(now);
         return task;
     }
 
-    private void runComposeTask(String taskId, List<ComposeSegment> segments, String resolution) {
+    private VideoCreationTask toTaskEntity(VideoComposeTaskDto dto, VideoComposeRequest request, int shotCount,
+                                           String resolution, String username) {
+        VideoCreationTask entity = new VideoCreationTask();
+        entity.setTaskId(dto.getTaskId());
+        entity.setTitle(normalizeTitle(request == null ? null : request.getTitle()));
+        entity.setStatus(dto.getStatus());
+        entity.setProgress(dto.getProgress());
+        entity.setMessage(dto.getMessage());
+        entity.setRequestJson(toJson(request));
+        entity.setShotCount(shotCount);
+        entity.setResolution(firstNonBlank(resolution, "720p"));
+        entity.setCreateBy(username);
+        entity.setCreateTime(dto.getCreateTime());
+        entity.setUpdateBy(username);
+        entity.setUpdateTime(dto.getUpdateTime());
+        return entity;
+    }
+
+    private VideoComposeTaskDto toTaskDto(VideoCreationTask entity) {
+        VideoComposeTaskDto dto = new VideoComposeTaskDto();
+        dto.setTaskId(entity.getTaskId());
+        dto.setStatus(entity.getStatus());
+        dto.setProgress(entity.getProgress());
+        dto.setMessage(entity.getMessage());
+        dto.setOutputUrl(entity.getOutputUrl());
+        dto.setOutputMaterialId(entity.getOutputMaterialId());
+        dto.setErrorMessage(entity.getErrorMessage());
+        dto.setCreateTime(entity.getCreateTime());
+        dto.setUpdateTime(entity.getUpdateTime());
+        return dto;
+    }
+
+    private String toJson(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (Exception e) {
+            return "{}";
+        }
+    }
+
+    private String normalizeTitle(String title) {
+        String clean = cleanText(title);
+        if (isBlank(clean)) {
+            return "video-creation-" + System.currentTimeMillis();
+        }
+        clean = clean.replaceAll("[\\\\/:*?\"<>|]", "_");
+        return clean.length() > 80 ? clean.substring(0, 80) : clean;
+    }
+
+    private String currentUsername() {
+        try {
+            return SecurityUtils.getUsername();
+        } catch (Exception e) {
+            return "system";
+        }
+    }
+
+    private boolean isRunningStatus(String status) {
+        return TASK_PENDING.equals(status) || TASK_RUNNING.equals(status);
+    }
+
+    private void runComposeTask(String taskId, List<ComposeSegment> segments, VideoComposeRequest request,
+                                String resolution, String title, String username) {
         File taskDir = null;
         try {
-            updateTask(taskId, TASK_RUNNING, 5, "正在准备素材", null, null);
+            updateTask(taskId, TASK_RUNNING, 5, "preparing materials", null, null, null, username);
             taskDir = createTaskDir(taskId);
             List<File> inputFiles = new ArrayList<>();
             for (int i = 0; i < segments.size(); i++) {
                 inputFiles.add(downloadMaterial(segments.get(i).file, taskDir));
                 int progress = 5 + Math.round((i + 1) * 20F / segments.size());
-                updateTask(taskId, TASK_RUNNING, progress, "素材下载中", null, null);
+                updateTask(taskId, TASK_RUNNING, progress, "downloading materials", null, null, null, username);
             }
 
             File outputFile = new File(taskDir, "output.mp4");
             int[] outputSize = parseResolution(resolution);
-            updateTask(taskId, TASK_RUNNING, 30, "正在拼接视频", null, null);
-            composeVideoFiles(inputFiles, segments, outputFile, outputSize[0], outputSize[1], taskId);
+            updateTask(taskId, TASK_RUNNING, 30, "composing video", null, null, null, username);
+            composeVideoFiles(inputFiles, segments, outputFile, outputSize[0], outputSize[1], taskId, username);
 
-            updateTask(taskId, TASK_RUNNING, 90, "正在上传成片", null, null);
-            String outputUrl = uploadComposeResult(outputFile, taskId);
-            updateTask(taskId, TASK_SUCCESS, 100, "合成完成", outputUrl, null);
+            updateTask(taskId, TASK_RUNNING, 90, "uploading result", null, null, null, username);
+            ComposeUploadResult uploadResult = uploadComposeResult(outputFile, taskId);
+            updateTaskOutputLocation(taskId, uploadResult, username);
+            Long materialId = registerComposeResult(uploadResult, outputFile, segments, request, title, username, outputSize);
+            updateTask(taskId, TASK_SUCCESS, 100, "completed", uploadResult.url, null, materialId, username);
         } catch (Exception e) {
-            updateTask(taskId, TASK_FAILED, 100, "合成失败", null, e.getMessage());
+            updateTask(taskId, TASK_FAILED, 100, "failed", null, e.getMessage(), null, username);
         } finally {
             cleanupTaskDir(taskDir);
         }
     }
 
-    private void updateTask(String taskId, String status, Integer progress, String message, String outputUrl, String errorMessage) {
+    private void updateTask(String taskId, String status, Integer progress, String message, String outputUrl,
+                            String errorMessage, Long outputMaterialId, String username) {
         VideoComposeTaskDto task = composeTasks.get(taskId);
-        if (task == null) {
-            return;
+        if (task != null) {
+            task.setStatus(status);
+            task.setProgress(progress);
+            task.setMessage(message);
+            task.setOutputUrl(outputUrl == null ? task.getOutputUrl() : outputUrl);
+            task.setOutputMaterialId(outputMaterialId == null ? task.getOutputMaterialId() : outputMaterialId);
+            task.setErrorMessage(errorMessage);
+            task.setUpdateTime(new Date());
         }
-        task.setStatus(status);
-        task.setProgress(progress);
-        task.setMessage(message);
-        task.setOutputUrl(outputUrl == null ? task.getOutputUrl() : outputUrl);
-        task.setErrorMessage(errorMessage);
-        task.setUpdateTime(new Date());
+
+        VideoCreationTask entity = new VideoCreationTask();
+        entity.setTaskId(taskId);
+        entity.setStatus(status);
+        entity.setProgress(progress);
+        entity.setMessage(message);
+        entity.setOutputUrl(outputUrl);
+        entity.setOutputMaterialId(outputMaterialId);
+        entity.setErrorMessage(errorMessage);
+        entity.setUpdateBy(username);
+        entity.setUpdateTime(new Date());
+        videoCreationTaskMapper.updateVideoCreationTask(entity);
     }
 
     private File createTaskDir(String taskId) throws Exception {
@@ -286,7 +391,7 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
     }
 
     private void composeVideoFiles(List<File> inputFiles, List<ComposeSegment> segments, File outputFile,
-                                   int outputWidth, int outputHeight, String taskId) throws Exception {
+                                   int outputWidth, int outputHeight, String taskId, String username) throws Exception {
         FFmpegFrameRecorder recorder = new FFmpegFrameRecorder(outputFile, outputWidth, outputHeight, 0);
         recorder.setFormat("mp4");
         recorder.setVideoCodec(avcodec.AV_CODEC_ID_H264);
@@ -301,11 +406,11 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
         try {
             for (int i = 0; i < inputFiles.size(); i++) {
                 int progressStart = 30 + Math.round(i * 55F / inputFiles.size());
-                updateTask(taskId, TASK_RUNNING, progressStart, "正在处理第" + (i + 1) + "个分镜", null, null);
+                updateTask(taskId, TASK_RUNNING, progressStart, "processing shot " + (i + 1), null, null, null, username);
                 totalFrames = appendVideoSegment(recorder, inputFiles.get(i), segments.get(i).duration,
                         outputWidth, outputHeight, totalFrames);
                 int progressEnd = 30 + Math.round((i + 1) * 55F / inputFiles.size());
-                updateTask(taskId, TASK_RUNNING, progressEnd, "视频拼接中", null, null);
+                updateTask(taskId, TASK_RUNNING, progressEnd, "composing video", null, null, null, username);
             }
             if (totalFrames <= 0) {
                 throw new IllegalStateException("未读取到可用的视频画面");
@@ -357,7 +462,7 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
                 + "pad=" + outputWidth + ":" + outputHeight + ":(ow-iw)/2:(oh-ih)/2,setsar=1";
     }
 
-    private String uploadComposeResult(File outputFile, String taskId) throws Exception {
+    private ComposeUploadResult uploadComposeResult(File outputFile, String taskId) throws Exception {
         String bucket = minioConfig.getBucketName();
         if (isBlank(bucket)) {
             throw new IllegalStateException("MinIO bucketName未配置");
@@ -375,7 +480,50 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
                     .build());
         }
         String baseUrl = firstNonBlank(minioConfig.getPublicUrl(), minioConfig.getUrl());
-        return stripTrailingSlash(baseUrl) + "/" + bucket + "/" + objectName;
+        return new ComposeUploadResult(bucket, objectName, stripTrailingSlash(baseUrl) + "/" + bucket + "/" + objectName);
+    }
+
+    private void updateTaskOutputLocation(String taskId, ComposeUploadResult uploadResult, String username) {
+        VideoCreationTask entity = new VideoCreationTask();
+        entity.setTaskId(taskId);
+        entity.setOutputUrl(uploadResult.url);
+        entity.setOutputBucket(uploadResult.bucket);
+        entity.setOutputObject(uploadResult.objectName);
+        entity.setUpdateBy(username);
+        entity.setUpdateTime(new Date());
+        videoCreationTaskMapper.updateVideoCreationTask(entity);
+    }
+
+    private Long registerComposeResult(ComposeUploadResult uploadResult, File outputFile, List<ComposeSegment> segments,
+                                       VideoComposeRequest request, String title, String username, int[] outputSize) {
+        if (CollectionUtils.isEmpty(segments)) {
+            return null;
+        }
+        String outputFolderId = request == null ? null : request.getOutputFolderId();
+        if (isBlank(outputFolderId)) {
+            outputFolderId = segments.get(0).file.getFolderId();
+        }
+        if (isBlank(outputFolderId)) {
+            return null;
+        }
+
+        Date now = new Date();
+        FilePathMapping mapping = new FilePathMapping();
+        mapping.setFolderId(outputFolderId);
+        mapping.setMinioPath(uploadResult.url);
+        mapping.setLocalPath(uploadResult.objectName);
+        mapping.setFileName(title + ".mp4");
+        mapping.setFileType("mp4");
+        mapping.setFileResolution(outputSize[0] + "x" + outputSize[1]);
+        mapping.setFileSize(String.format(Locale.ROOT, "%.2f", outputFile.length() / 1024D / 1024D));
+        mapping.setAnnotationStatus("0");
+        mapping.setMilvusStatus(0);
+        mapping.setCreateBy(username);
+        mapping.setCreateTime(now);
+        mapping.setUpdateBy(username);
+        mapping.setUpdateTime(now);
+        filePathMappingMapper.insertFilePathMapping(mapping);
+        return mapping.getId();
     }
 
     private MinioObjectRef parseMinioObject(String path) {
@@ -730,6 +878,18 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
         private MinioObjectRef(String bucket, String objectName) {
             this.bucket = bucket;
             this.objectName = objectName;
+        }
+    }
+
+    private static class ComposeUploadResult {
+        private final String bucket;
+        private final String objectName;
+        private final String url;
+
+        private ComposeUploadResult(String bucket, String objectName, String url) {
+            this.bucket = bucket;
+            this.objectName = objectName;
+            this.url = url;
         }
     }
 }

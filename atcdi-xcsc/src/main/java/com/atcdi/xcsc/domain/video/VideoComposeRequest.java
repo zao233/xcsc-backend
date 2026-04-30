@@ -8,5 +8,6 @@ import java.util.List;
 public class VideoComposeRequest {
     private String title;
     private String resolution;
+    private String outputFolderId;
     private List<VideoComposeShotRequest> shots;
 }
