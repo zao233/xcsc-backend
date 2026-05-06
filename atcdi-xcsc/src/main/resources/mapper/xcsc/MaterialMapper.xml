@@ -52,6 +52,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <include refid="selectMaterialVo"/>
         where material_id = #{materialId}
     </select>
+
+    <select id="selectMaterialByMaterialIds" resultMap="MaterialResult">
+        <include refid="selectMaterialVo"/>
+        where material_id in
+        <foreach item="materialId" collection="materialIds" open="(" separator="," close=")">
+            #{materialId}
+        </foreach>
+    </select>
         
     <insert id="insertMaterial" parameterType="Material" useGeneratedKeys="true" keyProperty="materialId">
         insert into xcsc_material

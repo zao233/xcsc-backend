@@ -164,6 +164,10 @@ minio:
   CoverBucketName: testcover
   publicUrl: https://digit.atcdi.com.cn:60/xcsc-minio
 
+# AI video creation output storage
+video-creation:
+  output-bucket: video-generate
+
 upload:
   temp:
     dir: G:\IntelliJ IDEA 2025.2.1\xcsc-backend\minio_upload_temp\temp_uploads

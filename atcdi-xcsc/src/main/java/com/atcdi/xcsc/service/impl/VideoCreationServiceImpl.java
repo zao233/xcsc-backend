@@ -2,19 +2,21 @@ package com.atcdi.xcsc.service.impl;
 
 import com.atcdi.common.utils.SecurityUtils;
 import com.atcdi.xcsc.domain.FilePathMapping;
+import com.atcdi.xcsc.domain.FolderPath;
 import com.atcdi.xcsc.domain.video.VideoAssetSearchRequest;
 import com.atcdi.xcsc.domain.video.VideoComposeRequest;
 import com.atcdi.xcsc.domain.video.VideoComposeShotRequest;
 import com.atcdi.xcsc.domain.video.VideoComposeTaskDto;
+import com.atcdi.xcsc.domain.video.VideoCreationResult;
 import com.atcdi.xcsc.domain.video.VideoCreationTask;
 import com.atcdi.xcsc.domain.video.VideoShotDto;
 import com.atcdi.xcsc.domain.video.VideoShotMaterialDto;
 import com.atcdi.xcsc.domain.video.VideoStoryboardRequest;
-import com.atcdi.xcsc.mapper.FilePathMappingMapper;
+import com.atcdi.xcsc.mapper.FolderPathMapper;
+import com.atcdi.xcsc.mapper.VideoCreationResultMapper;
 import com.atcdi.xcsc.mapper.VideoCreationTaskMapper;
 import com.atcdi.xcsc.service.IFilePathMappingService;
 import com.atcdi.xcsc.service.IVideoCreationService;
-import com.atcdi.xcsc.util.AnnotationFileComponent;
 import com.atcdi.xcsc.util.MinioConfig;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -25,12 +27,8 @@ import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
 import jakarta.annotation.PreDestroy;
 import org.apache.commons.collections4.CollectionUtils;
-import org.bytedeco.ffmpeg.global.avcodec;
-import org.bytedeco.ffmpeg.global.avutil;
-import org.bytedeco.javacv.FFmpegFrameFilter;
+import org.bytedeco.javacpp.Loader;
 import org.bytedeco.javacv.FFmpegFrameGrabber;
-import org.bytedeco.javacv.FFmpegFrameRecorder;
-import org.bytedeco.javacv.Frame;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
@@ -42,15 +40,14 @@ import org.springframework.web.client.RestTemplate;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
-import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -63,6 +60,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 @Service
@@ -71,7 +69,8 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
     private static final int MAX_TOP_K = 20;
     private static final int DEFAULT_SHOT_DURATION = 5;
     private static final int MAX_SHOT_COUNT = 20;
-    private static final int OUTPUT_FRAME_RATE = 30;
+    private static final double DEFAULT_OUTPUT_FRAME_RATE = 30D;
+    private static final long FFMPEG_TIMEOUT_MINUTES = 60L;
     private static final String TASK_PENDING = "PENDING";
     private static final String TASK_RUNNING = "RUNNING";
     private static final String TASK_SUCCESS = "SUCCESS";
@@ -83,14 +82,11 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
     @Value("${ai.url_storyboard:}")
     private String storyboardUrl;
 
+    @Value("${video-creation.output-bucket:}")
+    private String videoCreationOutputBucket;
+
     @Autowired
     private RestTemplate restTemplate;
-
-    @Autowired
-    private IFilePathMappingService filePathMappingService;
-
-    @Autowired
-    private AnnotationFileComponent annotationFileComponent;
 
     @Autowired
     private MinioClient minioClient;
@@ -102,7 +98,13 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
     private VideoCreationTaskMapper videoCreationTaskMapper;
 
     @Autowired
-    private FilePathMappingMapper filePathMappingMapper;
+    private VideoCreationResultMapper videoCreationResultMapper;
+
+    @Autowired
+    private FolderPathMapper folderPathMapper;
+
+    @Autowired
+    private IFilePathMappingService filePathMappingService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final Map<String, VideoComposeTaskDto> composeTasks = new ConcurrentHashMap<>();
@@ -143,8 +145,7 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
                 continue;
             }
 
-            List<Long> rankedIds = annotationFileComponent.requestAiSearchIds(query, null);
-            List<VideoShotMaterialDto> candidates = resolveVideoCandidates(rankedIds, topK);
+            List<VideoShotMaterialDto> candidates = resolveVideoCandidatesByTags(query, topK);
             copy.setCandidates(candidates);
             copy.setSelectedMaterialId(candidates.isEmpty() ? null : candidates.get(0).getId());
             result.add(copy);
@@ -157,13 +158,14 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
         List<ComposeSegment> segments = resolveComposeSegments(request);
         String taskId = UUID.randomUUID().toString().replace("-", "");
         String username = currentUsername();
+        String outputFolderId = resolveOutputFolderId(request, segments);
         String title = normalizeTitle(request == null ? null : request.getTitle());
         String resolution = request == null ? null : request.getResolution();
         VideoComposeTaskDto task = newTask(taskId, title);
         composeTasks.put(taskId, task);
         videoCreationTaskMapper.insertVideoCreationTask(toTaskEntity(task, request, segments.size(), resolution, username));
 
-        composeExecutor.submit(() -> runComposeTask(taskId, segments, request, resolution, title, username));
+        composeExecutor.submit(() -> runComposeTask(taskId, segments, resolution, title, username, outputFolderId));
         return task;
     }
 
@@ -190,6 +192,14 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
         return composeTasks.get(taskId);
     }
 
+    @Override
+    public VideoCreationResult getComposeResult(Long id) {
+        if (id == null || id <= 0) {
+            return null;
+        }
+        return videoCreationResultMapper.selectVideoCreationResultById(id);
+    }
+
     @PreDestroy
     public void shutdownComposeExecutor() {
         composeExecutor.shutdown();
@@ -210,27 +220,27 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
                 .map(VideoComposeShotRequest::getMaterialId)
                 .distinct()
                 .collect(Collectors.toList());
-        List<FilePathMapping> visibleFiles = filePathMappingService.selectFileListByFileIds(new FilePathMapping(), materialIds);
-        Map<Long, FilePathMapping> fileMap = new LinkedHashMap<>();
-        for (FilePathMapping file : visibleFiles) {
-            if (file != null) {
-                fileMap.put(file.getId(), file);
+        List<FilePathMapping> materials = filePathMappingService.selectFileListByFileIds(new FilePathMapping(), materialIds);
+        Map<Long, FilePathMapping> materialMap = new LinkedHashMap<>();
+        for (FilePathMapping material : materials) {
+            if (material != null && material.getId() > 0) {
+                materialMap.put(material.getId(), material);
             }
         }
 
         List<ComposeSegment> segments = new ArrayList<>();
         for (VideoComposeShotRequest shot : validShots) {
-            FilePathMapping file = fileMap.get(shot.getMaterialId());
-            if (file == null) {
+            FilePathMapping material = materialMap.get(shot.getMaterialId());
+            if (material == null) {
                 throw new IllegalArgumentException("素材不存在或当前用户无权访问：" + shot.getMaterialId());
             }
-            if (!isVideo(file)) {
+            if (!isVideo(material)) {
                 throw new IllegalArgumentException("所选素材不是视频文件：" + shot.getMaterialId());
             }
             ComposeSegment segment = new ComposeSegment();
             segment.shotNo = shot.getShotNo();
             segment.duration = clamp(shot.getDuration(), DEFAULT_SHOT_DURATION, 1, 120);
-            segment.file = file;
+            segment.material = material;
             segments.add(segment);
         }
         return segments;
@@ -258,7 +268,7 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
         entity.setMessage(dto.getMessage());
         entity.setRequestJson(toJson(request));
         entity.setShotCount(shotCount);
-        entity.setResolution(firstNonBlank(resolution, "720p"));
+        entity.setResolution(firstNonBlank(resolution, "original"));
         entity.setCreateBy(username);
         entity.setCreateTime(dto.getCreateTime());
         entity.setUpdateBy(username);
@@ -309,29 +319,29 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
         return TASK_PENDING.equals(status) || TASK_RUNNING.equals(status);
     }
 
-    private void runComposeTask(String taskId, List<ComposeSegment> segments, VideoComposeRequest request,
-                                String resolution, String title, String username) {
+    private void runComposeTask(String taskId, List<ComposeSegment> segments,
+                                String resolution, String title, String username, String outputFolderId) {
         File taskDir = null;
         try {
             updateTask(taskId, TASK_RUNNING, 5, "preparing materials", null, null, null, username);
             taskDir = createTaskDir(taskId);
             List<File> inputFiles = new ArrayList<>();
             for (int i = 0; i < segments.size(); i++) {
-                inputFiles.add(downloadMaterial(segments.get(i).file, taskDir));
+                inputFiles.add(downloadMaterial(segments.get(i).material, taskDir));
                 int progress = 5 + Math.round((i + 1) * 20F / segments.size());
                 updateTask(taskId, TASK_RUNNING, progress, "downloading materials", null, null, null, username);
             }
 
             File outputFile = new File(taskDir, "output.mp4");
-            int[] outputSize = parseResolution(resolution);
-            updateTask(taskId, TASK_RUNNING, 30, "composing video", null, null, null, username);
-            composeVideoFiles(inputFiles, segments, outputFile, outputSize[0], outputSize[1], taskId, username);
+            VideoOutputProfile outputProfile = resolveOutputProfile(inputFiles, resolution);
+            updateTask(taskId, TASK_RUNNING, 30, "composing video without transcoding", null, null, null, username);
+            composeVideoFiles(inputFiles, segments, outputFile);
 
             updateTask(taskId, TASK_RUNNING, 90, "uploading result", null, null, null, username);
             ComposeUploadResult uploadResult = uploadComposeResult(outputFile, taskId);
             updateTaskOutputLocation(taskId, uploadResult, username);
-            Long materialId = registerComposeResult(uploadResult, outputFile, segments, request, title, username, outputSize);
-            updateTask(taskId, TASK_SUCCESS, 100, "completed", uploadResult.url, null, materialId, username);
+            Long resultId = registerComposeResult(taskId, uploadResult, outputFile, segments, title, username, outputFolderId, outputProfile);
+            updateTask(taskId, TASK_SUCCESS, 100, "completed", uploadResult.url, null, resultId, username);
         } catch (Exception e) {
             updateTask(taskId, TASK_FAILED, 100, "failed", null, e.getMessage(), null, username);
         } finally {
@@ -374,13 +384,13 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
         return taskDir;
     }
 
-    private File downloadMaterial(FilePathMapping file, File taskDir) throws Exception {
-        MinioObjectRef objectRef = parseMinioObject(firstNonBlank(file.getMinioPath(), file.getLocalPath()));
+    private File downloadMaterial(FilePathMapping material, File taskDir) throws Exception {
+        MinioObjectRef objectRef = parseMinioObject(firstNonBlank(material.getMinioPath(), material.getLocalPath()));
         String ext = extension(objectRef.objectName);
         if (isBlank(ext)) {
             ext = "mp4";
         }
-        File target = new File(taskDir, "input-" + file.getId() + "." + ext);
+        File target = new File(taskDir, "input-" + material.getId() + "." + ext);
         try (InputStream inputStream = minioClient.getObject(GetObjectArgs.builder()
                 .bucket(objectRef.bucket)
                 .object(objectRef.objectName)
@@ -390,82 +400,108 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
         return target;
     }
 
-    private void composeVideoFiles(List<File> inputFiles, List<ComposeSegment> segments, File outputFile,
-                                   int outputWidth, int outputHeight, String taskId, String username) throws Exception {
-        FFmpegFrameRecorder recorder = new FFmpegFrameRecorder(outputFile, outputWidth, outputHeight, 0);
-        recorder.setFormat("mp4");
-        recorder.setVideoCodec(avcodec.AV_CODEC_ID_H264);
-        recorder.setPixelFormat(avutil.AV_PIX_FMT_YUV420P);
-        recorder.setFrameRate(OUTPUT_FRAME_RATE);
-        recorder.setVideoBitrate(3_000_000);
-        recorder.setVideoOption("preset", "veryfast");
-        recorder.setVideoOption("crf", "23");
-
-        long totalFrames = 0;
-        recorder.start();
-        try {
-            for (int i = 0; i < inputFiles.size(); i++) {
-                int progressStart = 30 + Math.round(i * 55F / inputFiles.size());
-                updateTask(taskId, TASK_RUNNING, progressStart, "processing shot " + (i + 1), null, null, null, username);
-                totalFrames = appendVideoSegment(recorder, inputFiles.get(i), segments.get(i).duration,
-                        outputWidth, outputHeight, totalFrames);
-                int progressEnd = 30 + Math.round((i + 1) * 55F / inputFiles.size());
-                updateTask(taskId, TASK_RUNNING, progressEnd, "composing video", null, null, null, username);
-            }
-            if (totalFrames <= 0) {
-                throw new IllegalStateException("未读取到可用的视频画面");
-            }
-        } finally {
-            recorder.stop();
-            recorder.release();
+    private VideoOutputProfile resolveOutputProfile(List<File> inputFiles, String resolution) throws Exception {
+        if (CollectionUtils.isEmpty(inputFiles)) {
+            throw new IllegalArgumentException("no input videos");
         }
+        VideoOutputProfile sourceProfile = probeVideoProfile(inputFiles.get(0));
+        if (isOriginalResolution(resolution)) {
+            return sourceProfile;
+        }
+        int[] requestedSize = parseResolution(resolution);
+        return new VideoOutputProfile(requestedSize[0], requestedSize[1], sourceProfile.frameRate);
     }
 
-    private long appendVideoSegment(FFmpegFrameRecorder recorder, File inputFile, int duration,
-                                    int outputWidth, int outputHeight, long totalFrames) throws Exception {
+    private VideoOutputProfile probeVideoProfile(File inputFile) throws Exception {
         FFmpegFrameGrabber grabber = new FFmpegFrameGrabber(inputFile);
         grabber.start();
-        FFmpegFrameFilter filter = null;
         try {
-            int inputWidth = Math.max(1, grabber.getImageWidth());
-            int inputHeight = Math.max(1, grabber.getImageHeight());
-            filter = new FFmpegFrameFilter(buildScaleFilter(outputWidth, outputHeight), inputWidth, inputHeight);
-            filter.setPixelFormat(avutil.AV_PIX_FMT_YUV420P);
-            filter.start();
-
-            long maxFrames = (long) duration * OUTPUT_FRAME_RATE;
-            long segmentFrames = 0;
-            Frame frame;
-            while ((frame = grabber.grabImage()) != null && segmentFrames < maxFrames) {
-                filter.push(frame);
-                Frame scaledFrame;
-                while ((scaledFrame = filter.pullImage()) != null && segmentFrames < maxFrames) {
-                    scaledFrame.timestamp = Math.round(totalFrames * 1_000_000D / OUTPUT_FRAME_RATE);
-                    recorder.record(scaledFrame);
-                    totalFrames++;
-                    segmentFrames++;
-                }
-            }
-            return totalFrames;
+            int width = Math.max(1, grabber.getImageWidth());
+            int height = Math.max(1, grabber.getImageHeight());
+            double frameRate = normalizeFrameRate(grabber.getVideoFrameRate());
+            return new VideoOutputProfile(width, height, frameRate);
         } finally {
-            if (filter != null) {
-                filter.stop();
-                filter.release();
-            }
             grabber.stop();
             grabber.release();
         }
     }
 
-    private String buildScaleFilter(int outputWidth, int outputHeight) {
-        return "scale=" + outputWidth + ":" + outputHeight + ":force_original_aspect_ratio=decrease,"
-                + "pad=" + outputWidth + ":" + outputHeight + ":(ow-iw)/2:(oh-ih)/2,setsar=1";
+    private void composeVideoFiles(List<File> inputFiles, List<ComposeSegment> segments, File outputFile) throws Exception {
+        File concatFile = new File(outputFile.getParentFile(), "concat-list.txt");
+        Files.writeString(concatFile.toPath(), buildConcatList(inputFiles, segments), StandardCharsets.UTF_8);
+        List<String> command = new ArrayList<>();
+        command.add(Loader.load(org.bytedeco.ffmpeg.ffmpeg.class));
+        command.add("-y");
+        command.add("-hide_banner");
+        command.add("-f");
+        command.add("concat");
+        command.add("-safe");
+        command.add("0");
+        command.add("-i");
+        command.add(concatFile.getAbsolutePath());
+        command.add("-map");
+        command.add("0:v:0");
+        command.add("-c:v");
+        command.add("copy");
+        command.add("-an");
+        command.add("-fflags");
+        command.add("+genpts");
+        command.add("-avoid_negative_ts");
+        command.add("make_zero");
+        command.add("-movflags");
+        command.add("+faststart");
+        command.add(outputFile.getAbsolutePath());
+        runFfmpegCommand(command, outputFile.getParentFile());
+        if (!outputFile.exists() || outputFile.length() <= 0) {
+            throw new IllegalStateException("FFmpeg stream copy compose produced an empty output");
+        }
+    }
+
+    private String buildConcatList(List<File> inputFiles, List<ComposeSegment> segments) {
+        StringBuilder builder = new StringBuilder("ffconcat version 1.0\n");
+        for (int i = 0; i < inputFiles.size(); i++) {
+            builder.append("file '").append(toFfmpegConcatPath(inputFiles.get(i))).append("'\n");
+            int duration = clamp(segments.get(i).duration, DEFAULT_SHOT_DURATION, 1, 120);
+            builder.append("inpoint 0\n");
+            builder.append("outpoint ").append(String.format(Locale.ROOT, "%.3f", (double) duration)).append("\n");
+        }
+        return builder.toString();
+    }
+
+    private String toFfmpegConcatPath(File file) {
+        return file.getAbsolutePath().replace("\\", "/").replace("'", "\\'");
+    }
+
+    private void runFfmpegCommand(List<String> command, File workingDir) throws Exception {
+        File logFile = new File(workingDir, "ffmpeg-" + System.nanoTime() + ".log");
+        ProcessBuilder processBuilder = new ProcessBuilder(command);
+        processBuilder.directory(workingDir);
+        processBuilder.redirectErrorStream(true);
+        processBuilder.redirectOutput(ProcessBuilder.Redirect.to(logFile));
+        Process process = processBuilder.start();
+        boolean finished = process.waitFor(FFMPEG_TIMEOUT_MINUTES, TimeUnit.MINUTES);
+        String output = logFile.exists() ? Files.readString(logFile.toPath(), StandardCharsets.UTF_8) : "";
+        if (!finished) {
+            process.destroyForcibly();
+            throw new IllegalStateException("FFmpeg command timed out: " + trimProcessOutput(output));
+        }
+        if (process.exitValue() != 0) {
+            throw new IllegalStateException("FFmpeg command failed: " + trimProcessOutput(output));
+        }
+    }
+
+    private String trimProcessOutput(String output) {
+        if (output == null) {
+            return "";
+        }
+        String clean = output.trim();
+        return clean.length() <= 2000 ? clean : clean.substring(clean.length() - 2000);
     }
 
     private ComposeUploadResult uploadComposeResult(File outputFile, String taskId) throws Exception {
-        String bucket = minioConfig.getBucketName();
+        String bucket = firstNonBlank(videoCreationOutputBucket, minioConfig.getBucketName());
         if (isBlank(bucket)) {
-            throw new IllegalStateException("MinIO bucketName未配置");
+            throw new IllegalStateException("MinIO video creation output bucket is not configured");
         }
         if (!minioClient.bucketExists(BucketExistsArgs.builder().bucket(bucket).build())) {
             minioClient.makeBucket(MakeBucketArgs.builder().bucket(bucket).build());
@@ -494,36 +530,98 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
         videoCreationTaskMapper.updateVideoCreationTask(entity);
     }
 
-    private Long registerComposeResult(ComposeUploadResult uploadResult, File outputFile, List<ComposeSegment> segments,
-                                       VideoComposeRequest request, String title, String username, int[] outputSize) {
+    private Long registerComposeResult(String taskId, ComposeUploadResult uploadResult, File outputFile, List<ComposeSegment> segments,
+                                       String title, String username, String outputFolderId, VideoOutputProfile outputProfile) {
         if (CollectionUtils.isEmpty(segments)) {
             return null;
         }
-        String outputFolderId = request == null ? null : request.getOutputFolderId();
-        if (isBlank(outputFolderId)) {
-            outputFolderId = segments.get(0).file.getFolderId();
+        Date now = new Date();
+        VideoCreationResult result = new VideoCreationResult();
+        result.setTaskId(taskId);
+        result.setTitle(title);
+        result.setFileName(title + ".mp4");
+        result.setBucket(uploadResult.bucket);
+        result.setObjectName(uploadResult.objectName);
+        result.setUrl(uploadResult.url);
+        result.setFileSize(outputFile.length());
+        result.setExtension("mp4");
+        result.setResolution(outputProfile.width + "x" + outputProfile.height);
+        result.setDuration((long) segments.stream().mapToInt(segment -> segment.duration).sum());
+        result.setOutputFolderId(outputFolderId);
+        result.setSourceMaterialIds(buildSourceMaterialIds(segments));
+        result.setSourceSegmentsJson(buildSourceSegmentsJson(segments));
+        result.setCreateBy(username);
+        result.setCreateTime(now);
+        result.setUpdateBy(username);
+        result.setUpdateTime(now);
+        videoCreationResultMapper.insertVideoCreationResult(result);
+        return result.getId();
+    }
+
+    private String buildSourceMaterialIds(List<ComposeSegment> segments) {
+        if (CollectionUtils.isEmpty(segments)) {
+            return "";
         }
-        if (isBlank(outputFolderId)) {
+        return segments.stream()
+                .filter(segment -> segment != null && segment.material != null)
+                .map(segment -> String.valueOf(segment.material.getId()))
+                .collect(Collectors.joining(","));
+    }
+
+    private String buildSourceSegmentsJson(List<ComposeSegment> segments) {
+        if (CollectionUtils.isEmpty(segments)) {
+            return "[]";
+        }
+        List<Map<String, Object>> sourceSegments = new ArrayList<>();
+        for (ComposeSegment segment : segments) {
+            if (segment == null || segment.material == null) {
+                continue;
+            }
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("shotNo", segment.shotNo);
+            item.put("duration", segment.duration);
+            item.put("materialId", segment.material.getId());
+            item.put("fileName", segment.material.getFileName());
+            item.put("minioPath", segment.material.getMinioPath());
+            sourceSegments.add(item);
+        }
+        return toJson(sourceSegments);
+    }
+
+    private String resolveOutputFolderId(VideoComposeRequest request, List<ComposeSegment> segments) {
+        String outputFolderId = request == null ? null : request.getOutputFolderId();
+        String resolvedFolderId = resolveFolderIdentifierToBizId(outputFolderId);
+        if (!isBlank(resolvedFolderId)) {
+            return resolvedFolderId;
+        }
+        if (CollectionUtils.isEmpty(segments) || segments.get(0).material == null) {
+            throw new IllegalArgumentException("合成结果所属目录不能为空");
+        }
+        resolvedFolderId = resolveFolderIdentifierToBizId(segments.get(0).material.getFolderId());
+        if (isBlank(resolvedFolderId)) {
+            throw new IllegalArgumentException("合成结果所属目录无效：" + segments.get(0).material.getFolderId());
+        }
+        return resolvedFolderId;
+    }
+
+    private String resolveFolderIdentifierToBizId(String folderIdentifier) {
+        if (isBlank(folderIdentifier)) {
             return null;
         }
-
-        Date now = new Date();
-        FilePathMapping mapping = new FilePathMapping();
-        mapping.setFolderId(outputFolderId);
-        mapping.setMinioPath(uploadResult.url);
-        mapping.setLocalPath(uploadResult.objectName);
-        mapping.setFileName(title + ".mp4");
-        mapping.setFileType("mp4");
-        mapping.setFileResolution(outputSize[0] + "x" + outputSize[1]);
-        mapping.setFileSize(String.format(Locale.ROOT, "%.2f", outputFile.length() / 1024D / 1024D));
-        mapping.setAnnotationStatus("0");
-        mapping.setMilvusStatus(0);
-        mapping.setCreateBy(username);
-        mapping.setCreateTime(now);
-        mapping.setUpdateBy(username);
-        mapping.setUpdateTime(now);
-        filePathMappingMapper.insertFilePathMapping(mapping);
-        return mapping.getId();
+        String cleanFolderIdentifier = folderIdentifier.trim();
+        FolderPath folderPath = folderPathMapper.selectFolderPathByBizId(cleanFolderIdentifier);
+        if (folderPath != null && !isBlank(folderPath.getBizId())) {
+            return folderPath.getBizId();
+        }
+        try {
+            folderPath = folderPathMapper.selectFolderPathById(Long.parseLong(cleanFolderIdentifier));
+            if (folderPath != null && !isBlank(folderPath.getBizId())) {
+                return folderPath.getBizId();
+            }
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+        return null;
     }
 
     private MinioObjectRef parseMinioObject(String path) {
@@ -533,25 +631,73 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
         String bucket = minioConfig.getBucketName();
         String objectName = path.trim();
         if (objectName.startsWith("http://") || objectName.startsWith("https://")) {
-            URI uri = URI.create(objectName);
-            String uriPath = trimLeadingSlash(uri.getPath());
-            int slashIndex = uriPath.indexOf('/');
-            if (slashIndex < 0) {
-                throw new IllegalArgumentException("MinIO路径格式错误：" + path);
-            }
-            bucket = uriPath.substring(0, slashIndex);
-            objectName = uriPath.substring(slashIndex + 1);
+            String uriPath = extractUrlPath(objectName);
+            MinioObjectRef objectRef = parseMinioPath(uriPath, bucket, path);
+            bucket = objectRef.bucket;
+            objectName = objectRef.objectName;
         } else {
-            objectName = trimLeadingSlash(objectName);
-            if (!isBlank(bucket) && objectName.startsWith(bucket + "/")) {
-                objectName = objectName.substring(bucket.length() + 1);
-            }
+            MinioObjectRef objectRef = parseMinioPath(objectName, bucket, path);
+            bucket = objectRef.bucket;
+            objectName = objectRef.objectName;
         }
         objectName = URLDecoder.decode(objectName, StandardCharsets.UTF_8);
         if (isBlank(bucket) || isBlank(objectName)) {
             throw new IllegalArgumentException("MinIO路径格式错误：" + path);
         }
         return new MinioObjectRef(bucket, objectName);
+    }
+
+    private String extractUrlPath(String url) {
+        String cleanUrl = stripQueryAndFragment(url);
+        int schemeIndex = cleanUrl.indexOf("://");
+        if (schemeIndex < 0) {
+            return cleanUrl;
+        }
+        int pathIndex = cleanUrl.indexOf('/', schemeIndex + 3);
+        return pathIndex < 0 ? "" : cleanUrl.substring(pathIndex + 1);
+    }
+
+    private MinioObjectRef parseMinioPath(String path, String configuredBucket, String originalPath) {
+        String cleanPath = trimLeadingSlash(stripQueryAndFragment(path));
+        if (isBlank(cleanPath)) {
+            throw new IllegalArgumentException("MinIO路径格式错误：" + originalPath);
+        }
+
+        String bucket = configuredBucket;
+        String objectName = cleanPath;
+        if (!isBlank(bucket)) {
+            String bucketPrefix = bucket + "/";
+            int bucketIndex = cleanPath.indexOf("/" + bucketPrefix);
+            if (cleanPath.startsWith(bucketPrefix)) {
+                objectName = cleanPath.substring(bucketPrefix.length());
+            } else if (bucketIndex >= 0) {
+                objectName = cleanPath.substring(bucketIndex + bucketPrefix.length() + 1);
+            }
+        } else {
+            int slashIndex = cleanPath.indexOf('/');
+            if (slashIndex < 0) {
+                throw new IllegalArgumentException("MinIO路径格式错误：" + originalPath);
+            }
+            bucket = cleanPath.substring(0, slashIndex);
+            objectName = cleanPath.substring(slashIndex + 1);
+        }
+        return new MinioObjectRef(bucket, objectName);
+    }
+
+    private String stripQueryAndFragment(String value) {
+        if (value == null) {
+            return "";
+        }
+        int queryIndex = value.indexOf('?');
+        int fragmentIndex = value.indexOf('#');
+        int endIndex = value.length();
+        if (queryIndex >= 0) {
+            endIndex = Math.min(endIndex, queryIndex);
+        }
+        if (fragmentIndex >= 0) {
+            endIndex = Math.min(endIndex, fragmentIndex);
+        }
+        return value.substring(0, endIndex);
     }
 
     private int[] parseResolution(String resolution) {
@@ -562,6 +708,21 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
             case "480p", "854x480" -> new int[]{854, 480};
             default -> new int[]{1280, 720};
         };
+    }
+
+    private boolean isOriginalResolution(String resolution) {
+        if (isBlank(resolution)) {
+            return true;
+        }
+        String value = resolution.trim().toLowerCase(Locale.ROOT);
+        return "original".equals(value) || "source".equals(value) || "raw".equals(value);
+    }
+
+    private double normalizeFrameRate(double frameRate) {
+        if (Double.isNaN(frameRate) || Double.isInfinite(frameRate) || frameRate <= 0) {
+            return DEFAULT_OUTPUT_FRAME_RATE;
+        }
+        return Math.max(1D, Math.min(120D, frameRate));
     }
 
     private void cleanupTaskDir(File taskDir) {
@@ -745,33 +906,29 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
         return merged;
     }
 
-    private List<VideoShotMaterialDto> resolveVideoCandidates(List<Long> rankedIds, int topK) {
-        if (CollectionUtils.isEmpty(rankedIds)) {
-            return Collections.emptyList();
-        }
-        List<Long> distinctIds = rankedIds.stream()
-                .filter(id -> id != null && id > 0)
-                .distinct()
-                .collect(Collectors.toList());
-        if (distinctIds.isEmpty()) {
+    private List<VideoShotMaterialDto> resolveVideoCandidatesByTags(String query, int topK) {
+        String keyWords = cleanSearchQuery(query);
+        if (isBlank(keyWords)) {
             return Collections.emptyList();
         }
 
-        List<FilePathMapping> visibleFiles = filePathMappingService.selectFileListByFileIds(new FilePathMapping(), distinctIds);
-        Map<Long, FilePathMapping> fileMap = new LinkedHashMap<>();
-        for (FilePathMapping file : visibleFiles) {
-            if (file != null) {
-                fileMap.put(file.getId(), file);
+        FilePathMapping condition = new FilePathMapping();
+        condition.setKeyWords(keyWords);
+        List<FilePathMapping> materials = filePathMappingService.selectFilePathMappingList(condition);
+        if (CollectionUtils.isEmpty(materials)) {
+            return Collections.emptyList();
+        }
+
+        Map<Long, FilePathMapping> uniqueVideoMap = new LinkedHashMap<>();
+        for (FilePathMapping material : materials) {
+            if (material != null && material.getId() > 0 && isVideo(material)) {
+                uniqueVideoMap.putIfAbsent(material.getId(), material);
             }
         }
 
         List<VideoShotMaterialDto> candidates = new ArrayList<>();
-        for (Long id : distinctIds) {
-            FilePathMapping file = fileMap.get(id);
-            if (!isVideo(file)) {
-                continue;
-            }
-            candidates.add(toMaterialDto(file));
+        for (FilePathMapping material : uniqueVideoMap.values()) {
+            candidates.add(toMaterialDto(material));
             if (candidates.size() >= topK) {
                 break;
             }
@@ -779,28 +936,29 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
         return candidates;
     }
 
-    private boolean isVideo(FilePathMapping file) {
-        if (file == null) {
+    private boolean isVideo(FilePathMapping material) {
+        if (material == null) {
             return false;
         }
-        String type = file.getFileType();
-        if (!isBlank(type) && VIDEO_TYPES.contains(type.toLowerCase(Locale.ROOT))) {
+        String type = material.getFileType();
+        if (!isBlank(type) && ("视频".equals(type.trim()) || type.toLowerCase(Locale.ROOT).contains("video")
+                || VIDEO_TYPES.contains(type.toLowerCase(Locale.ROOT)))) {
             return true;
         }
-        String path = firstNonBlank(file.getMinioPath(), file.getLocalPath(), file.getFileName());
+        String path = firstNonBlank(material.getMinioPath(), material.getLocalPath(), material.getFileName());
         String ext = extension(path);
         return VIDEO_TYPES.contains(ext);
     }
 
-    private VideoShotMaterialDto toMaterialDto(FilePathMapping file) {
+    private VideoShotMaterialDto toMaterialDto(FilePathMapping material) {
         VideoShotMaterialDto dto = new VideoShotMaterialDto();
-        dto.setId(file.getId());
-        dto.setFileName(file.getFileName());
-        dto.setMinioPath(file.getMinioPath());
-        dto.setCoverPath(file.getCoverPath());
-        dto.setFileType(file.getFileType());
-        dto.setFileResolution(file.getFileResolution());
-        dto.setFileSize(file.getFileSize());
+        dto.setId(material.getId());
+        dto.setFileName(material.getFileName());
+        dto.setMinioPath(material.getMinioPath());
+        dto.setCoverPath(material.getCoverPath());
+        dto.setFileType(material.getFileType());
+        dto.setFileResolution(material.getFileResolution());
+        dto.setFileSize(material.getFileSize());
         dto.setScore(null);
         return dto;
     }
@@ -865,10 +1023,22 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
         return "";
     }
 
+    private static class VideoOutputProfile {
+        private final int width;
+        private final int height;
+        private final double frameRate;
+
+        private VideoOutputProfile(int width, int height, double frameRate) {
+            this.width = width;
+            this.height = height;
+            this.frameRate = frameRate;
+        }
+    }
+
     private static class ComposeSegment {
         private Integer shotNo;
         private Integer duration;
-        private FilePathMapping file;
+        private FilePathMapping material;
     }
 
     private static class MinioObjectRef {

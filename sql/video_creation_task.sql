@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS video_creation_task (
     output_url VARCHAR(1024) DEFAULT NULL COMMENT 'Final video URL',
     output_bucket VARCHAR(128) DEFAULT NULL COMMENT 'MinIO bucket for final video',
     output_object VARCHAR(1024) DEFAULT NULL COMMENT 'MinIO object key for final video',
-    output_material_id BIGINT DEFAULT NULL COMMENT 'file_path_mapping.id of the generated video',
+    output_material_id BIGINT DEFAULT NULL COMMENT 'video_creation_result.id of the generated video; legacy field name kept for API compatibility',
     error_message TEXT DEFAULT NULL COMMENT 'Failure detail',
     create_by VARCHAR(64) DEFAULT NULL COMMENT 'Creator username',
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT 'Create time',

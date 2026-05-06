@@ -6,6 +6,7 @@ import com.atcdi.common.core.domain.AjaxResult;
 import com.atcdi.xcsc.domain.video.VideoAssetSearchRequest;
 import com.atcdi.xcsc.domain.video.VideoComposeRequest;
 import com.atcdi.xcsc.domain.video.VideoComposeTaskDto;
+import com.atcdi.xcsc.domain.video.VideoCreationResult;
 import com.atcdi.xcsc.domain.video.VideoShotDto;
 import com.atcdi.xcsc.domain.video.VideoStoryboardRequest;
 import com.atcdi.xcsc.service.IVideoCreationService;
@@ -134,6 +135,17 @@ public class AICreationController {
         }
         Map<String, Object> data = new HashMap<>();
         data.put("task", task);
+        return AjaxResult.success(data);
+    }
+
+    @GetMapping("/video/result/{id}")
+    public AjaxResult getVideoCreationResult(@PathVariable Long id) {
+        VideoCreationResult result = videoCreationService.getComposeResult(id);
+        if (result == null) {
+            return AjaxResult.error("result not found");
+        }
+        Map<String, Object> data = new HashMap<>();
+        data.put("result", result);
         return AjaxResult.success(data);
     }
 }
