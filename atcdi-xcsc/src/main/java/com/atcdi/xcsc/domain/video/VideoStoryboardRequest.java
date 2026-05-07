@@ -6,5 +6,4 @@ import lombok.Data;
 public class VideoStoryboardRequest {
     private String script;
     private Integer targetShotCount;
-    private Integer defaultDuration;
 }

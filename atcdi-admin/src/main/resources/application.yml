@@ -167,6 +167,14 @@ minio:
 # AI video creation output storage
 video-creation:
   output-bucket: video-generate
+  # Must point to the official FFmpeg/FFprobe binaries. The video composer will not use JavaCV bundled FFmpeg.
+  python-bin: python
+  ffmpeg-bin: C:/ffmpeg-8.1.1-essentials_build/bin/ffmpeg.exe
+  ffprobe-bin: C:/ffmpeg-8.1.1-essentials_build/bin/ffprobe.exe
+  compose-script:
+  crf: 18
+  preset: slow
+  timeout-minutes: 480
 
 upload:
   temp:

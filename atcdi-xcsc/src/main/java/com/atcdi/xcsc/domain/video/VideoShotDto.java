@@ -11,7 +11,6 @@ public class VideoShotDto {
     private String text;
     private String visualDescription;
     private String searchQuery;
-    private Integer duration;
     private Long selectedMaterialId;
     private List<VideoShotMaterialDto> candidates = new ArrayList<>();
 }

@@ -7,5 +7,4 @@ public class VideoComposeShotRequest {
     private Integer shotNo;
     private String text;
     private Long materialId;
-    private Integer duration;
 }
