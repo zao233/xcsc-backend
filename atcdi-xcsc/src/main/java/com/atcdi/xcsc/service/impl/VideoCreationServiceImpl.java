@@ -86,8 +86,11 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
             "mp4", "mov", "mkv", "avi"
     ));
 
-    @Value("${ai.url_storyboard:}")
-    private String storyboardUrl;
+    @Value("${ai.url_split_storyboard:}")
+    private String splitStoryboardUrl;
+
+    @Value("${ai.url_extract_tags:}")
+    private String extractTagsUrl;
 
     @Value("${video-creation.output-bucket:}")
     private String videoCreationOutputBucket;
@@ -165,7 +168,7 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
                 continue;
             }
             VideoShotDto copy = copyShot(shot);
-            String query = firstNonBlank(copy.getSearchQuery(), copy.getVisualDescription(), copy.getText());
+            String query = joinTags(copy.getTags());
             if (isBlank(query)) {
                 copy.setCandidates(Collections.emptyList());
                 copy.setSelectedMaterialId(null);
@@ -934,54 +937,120 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
     }
 
     private List<VideoShotDto> requestStoryboardFromModel(VideoStoryboardRequest request) {
-        if (isBlank(storyboardUrl)) {
+        if (isBlank(splitStoryboardUrl)) {
             return Collections.emptyList();
         }
         try {
+            int targetShotCount = clamp(request.getTargetShotCount(), 1, 1, MAX_SHOT_COUNT);
             Map<String, Object> payload = new HashMap<>();
-            payload.put("script", request.getScript());
-            payload.put("targetShotCount", request.getTargetShotCount());
-            payload.put("responseFormat", "json");
+            payload.put("text", request.getScript());
+            payload.put("storyboard_count", targetShotCount);
 
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
-            Object response = restTemplate.postForObject(storyboardUrl, new HttpEntity<>(payload, headers), Object.class);
-            return parseStoryboardResponse(response);
+            Object response = restTemplate.postForObject(splitStoryboardUrl, new HttpEntity<>(payload, headers), Object.class);
+            List<VideoShotDto> parts = parseSplitStoryboardResponse(response);
+            for (VideoShotDto part : parts) {
+                List<String> tags = requestTagsFromModel(part.getText());
+                part.setTags(tags);
+            }
+            return parts;
         } catch (Exception ignored) {
             return Collections.emptyList();
         }
     }
 
-    private List<VideoShotDto> parseStoryboardResponse(Object response) {
-        Object shotsObj = unwrapData(response);
-        if (shotsObj instanceof Map<?, ?> map) {
-            Object shots = map.get("shots");
-            if (shots == null) {
-                shots = map.get("data");
+    private List<VideoShotDto> parseSplitStoryboardResponse(Object response) {
+        Object partsObj = unwrapModelData(response);
+        if (partsObj instanceof Map<?, ?> map) {
+            Object parts = map.get("parts");
+            if (parts == null) {
+                parts = map.get("storyboards");
             }
-            shotsObj = shots == null ? shotsObj : shots;
+            partsObj = parts == null ? partsObj : parts;
         }
-        if (shotsObj instanceof String text) {
+        if (partsObj instanceof String text) {
             try {
                 Object parsed = objectMapper.readValue(text, Object.class);
-                return parseStoryboardResponse(parsed);
+                return parseSplitStoryboardResponse(parsed);
             } catch (Exception ignored) {
                 return Collections.emptyList();
             }
         }
-        if (!(shotsObj instanceof List<?>)) {
+        if (!(partsObj instanceof List<?> parts)) {
+            return Collections.emptyList();
+        }
+
+        List<VideoShotDto> shots = new ArrayList<>();
+        for (Object item : parts) {
+            if (!(item instanceof Map<?, ?> map)) {
+                continue;
+            }
+            String content = cleanText(firstNonBlank(asText(map.get("content")), asText(map.get("text"))));
+            if (isBlank(content)) {
+                continue;
+            }
+            VideoShotDto shot = new VideoShotDto();
+            shot.setShotNo(parseInt(firstNonBlank(asText(map.get("part_id")), asText(map.get("shotNo"))), shots.size() + 1));
+            shot.setText(content);
+            shot.setVisualDescription(cleanText(asText(map.get("visualDescription"))));
+            shots.add(shot);
+            if (shots.size() >= MAX_SHOT_COUNT) {
+                break;
+            }
+        }
+        return shots;
+    }
+
+    private List<String> requestTagsFromModel(String text) {
+        if (isBlank(extractTagsUrl) || isBlank(text)) {
             return Collections.emptyList();
         }
         try {
-            return objectMapper.convertValue(shotsObj, new TypeReference<List<VideoShotDto>>() {});
-        } catch (IllegalArgumentException e) {
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("text", text);
+
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            Object response = restTemplate.postForObject(extractTagsUrl, new HttpEntity<>(payload, headers), Object.class);
+            return parseTagResponse(response);
+        } catch (Exception ignored) {
             return Collections.emptyList();
         }
     }
 
-    private Object unwrapData(Object response) {
-        if (response instanceof Map<?, ?> map && map.containsKey("data")) {
-            return map.get("data");
+    private List<String> parseTagResponse(Object response) {
+        Object tagsObj = unwrapModelData(response);
+        if (tagsObj instanceof Map<?, ?> map) {
+            tagsObj = map.get("tags");
+        }
+        if (tagsObj instanceof String text) {
+            try {
+                Object parsed = objectMapper.readValue(text, Object.class);
+                return parseTagResponse(parsed);
+            } catch (Exception ignored) {
+                return Collections.emptyList();
+            }
+        }
+        if (!(tagsObj instanceof List<?> tags)) {
+            return Collections.emptyList();
+        }
+        List<String> result = new ArrayList<>();
+        for (Object tag : tags) {
+            result.add(asText(tag));
+        }
+        return cleanTags(result);
+    }
+
+    private Object unwrapModelData(Object response) {
+        if (response instanceof Map<?, ?> map) {
+            Object success = map.get("success");
+            if (success instanceof Boolean bool && !bool) {
+                throw new IllegalStateException(firstNonBlank(asText(map.get("error")), "AI model request failed"));
+            }
+            if (map.containsKey("data")) {
+                return map.get("data");
+            }
         }
         return response;
     }
@@ -994,16 +1063,16 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
                 continue;
             }
             String text = cleanText(shot.getText());
-            String visualDescription = cleanText(firstNonBlank(shot.getVisualDescription(), text));
-            String searchQuery = cleanSearchQuery(firstNonBlank(shot.getSearchQuery(), visualDescription, text));
-            if (isBlank(text) && isBlank(searchQuery)) {
+            String visualDescription = cleanText(shot.getVisualDescription());
+            List<String> tags = cleanTags(shot.getTags());
+            if (isBlank(text) && CollectionUtils.isEmpty(tags)) {
                 continue;
             }
             VideoShotDto normalized = new VideoShotDto();
             normalized.setShotNo(index++);
             normalized.setText(text);
             normalized.setVisualDescription(visualDescription);
-            normalized.setSearchQuery(searchQuery);
+            normalized.setTags(tags);
             result.add(normalized);
             if (result.size() >= MAX_SHOT_COUNT) {
                 break;
@@ -1022,8 +1091,8 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
             VideoShotDto shot = new VideoShotDto();
             shot.setShotNo(i + 1);
             shot.setText(part);
-            shot.setVisualDescription(part);
-            shot.setSearchQuery(cleanSearchQuery(part));
+            shot.setVisualDescription("");
+            shot.setTags(Collections.emptyList());
             shots.add(shot);
         }
         return shots;
@@ -1079,17 +1148,24 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
             return Collections.emptyList();
         }
 
-        FilePathMapping condition = new FilePathMapping();
-        condition.setKeyWords(keyWords);
-        List<FilePathMapping> materials = filePathMappingService.selectFilePathMappingList(condition);
-        if (CollectionUtils.isEmpty(materials)) {
-            return Collections.emptyList();
-        }
-
         Map<Long, FilePathMapping> uniqueVideoMap = new LinkedHashMap<>();
-        for (FilePathMapping material : materials) {
-            if (material != null && material.getId() > 0 && isVideo(material)) {
-                uniqueVideoMap.putIfAbsent(material.getId(), material);
+        for (String term : buildMaterialSearchTerms(keyWords)) {
+            FilePathMapping condition = new FilePathMapping();
+            condition.setKeyWords(term);
+            List<FilePathMapping> materials = filePathMappingService.selectFilePathMappingList(condition);
+            if (CollectionUtils.isEmpty(materials)) {
+                continue;
+            }
+            for (FilePathMapping material : materials) {
+                if (material != null && material.getId() > 0 && isVideo(material)) {
+                    uniqueVideoMap.putIfAbsent(material.getId(), material);
+                }
+                if (uniqueVideoMap.size() >= topK) {
+                    break;
+                }
+            }
+            if (uniqueVideoMap.size() >= topK) {
+                break;
             }
         }
 
@@ -1101,6 +1177,18 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
             }
         }
         return candidates;
+    }
+
+    private List<String> buildMaterialSearchTerms(String keyWords) {
+        LinkedHashSet<String> terms = new LinkedHashSet<>();
+        if (!isBlank(keyWords)) {
+            terms.add(keyWords);
+            Arrays.stream(keyWords.split("\\s+"))
+                    .map(this::cleanText)
+                    .filter(term -> !isBlank(term))
+                    .forEach(terms::add);
+        }
+        return new ArrayList<>(terms);
     }
 
     private boolean isVideo(FilePathMapping material) {
@@ -1138,9 +1226,36 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
         copy.setShotNo(shot.getShotNo());
         copy.setText(shot.getText());
         copy.setVisualDescription(shot.getVisualDescription());
-        copy.setSearchQuery(shot.getSearchQuery());
+        copy.setTags(cleanTags(shot.getTags()));
         copy.setSelectedMaterialId(shot.getSelectedMaterialId());
         return copy;
+    }
+
+    private List<String> cleanTags(List<String> tags) {
+        if (CollectionUtils.isEmpty(tags)) {
+            return Collections.emptyList();
+        }
+        LinkedHashSet<String> result = new LinkedHashSet<>();
+        for (String tag : tags) {
+            String clean = cleanText(tag);
+            if (!isBlank(clean)) {
+                result.add(clean);
+            }
+            if (result.size() >= 10) {
+                break;
+            }
+        }
+        return new ArrayList<>(result);
+    }
+
+    private String joinTags(List<String> tags) {
+        if (CollectionUtils.isEmpty(tags)) {
+            return "";
+        }
+        return tags.stream()
+                .map(this::cleanText)
+                .filter(tag -> !isBlank(tag))
+                .collect(Collectors.joining(" "));
     }
 
     private String cleanSearchQuery(String text) {
