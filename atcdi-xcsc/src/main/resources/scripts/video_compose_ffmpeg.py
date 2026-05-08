@@ -3,9 +3,11 @@
 Production FFmpeg video composer.
 
 The pipeline intentionally standardizes every selected shot before the final
-concat step. Direct concat/filter graphs are avoided because mixed containers,
-codecs, frame rates, time bases, color tags, and audio layouts are the main
-cause of unstable long-running video composition jobs.
+concat step. The final join still uses a concat filter so FFmpeg rebuilds a
+clean continuous timeline instead of copying packet timestamps from MP4 files.
+This avoids frozen or duplicated frames around shot boundaries when source
+containers carry edit lists, AAC priming, variable frame timing, or unusual
+time bases.
 """
 
 from __future__ import annotations
@@ -182,9 +184,10 @@ class FfmpegComposer:
         if not used_segments:
             raise RuntimeError("no usable video segments after standardization")
 
+        normalized_segments = [Path(item["normalized"]) for item in used_segments]
         concat_list = work_dir / "list.txt"
-        self.write_concat_list(concat_list, [Path(item["normalized"]) for item in used_segments])
-        self.concat(concat_list, output, 82, 88)
+        self.write_concat_list(concat_list, normalized_segments)
+        self.concat(normalized_segments, output, 82, 88)
         final_probe = self.probe(output)
         result = ComposeResult(
             output=str(output),
@@ -259,7 +262,13 @@ class FfmpegComposer:
         progress_end: int,
     ) -> None:
         vf = self.build_video_filter(probe)
-        progress_duration = probe.duration
+        duration = max(probe.duration, 0.1)
+        progress_duration = duration
+        af = (
+            f"aresample={TARGET_SAMPLE_RATE}:async=1:first_pts=0,"
+            f"atrim=start=0:duration={duration:.6f},asetpts=PTS-STARTPTS,apad,"
+            f"aformat=sample_rates={TARGET_SAMPLE_RATE}:channel_layouts=stereo"
+        )
         command = [
             self.ffmpeg_bin,
             "-y",
@@ -283,8 +292,7 @@ class FfmpegComposer:
         command.extend(
             [
                 "-af",
-                f"aresample={TARGET_SAMPLE_RATE}:async=1:first_pts=0,apad,"
-                f"aformat=sample_rates={TARGET_SAMPLE_RATE}:channel_layouts=stereo",
+                af,
                 "-shortest",
                 "-fps_mode",
                 "cfr",
@@ -324,6 +332,8 @@ class FfmpegComposer:
                 "make_zero",
                 "-max_muxing_queue_size",
                 "2048",
+                "-t",
+                f"{duration:.6f}",
                 "-video_track_timescale",
                 "30000",
                 str(segment.normalized_path),
@@ -342,7 +352,7 @@ class FfmpegComposer:
             f"scale=w={TARGET_WIDTH}:h={TARGET_HEIGHT}:force_original_aspect_ratio=decrease:"
             "force_divisible_by=2:flags=lanczos+accurate_rnd+full_chroma_int+full_chroma_inp,"
             f"pad={TARGET_WIDTH}:{TARGET_HEIGHT}:(ow-iw)/2:(oh-ih)/2:color=black,"
-            f"fps=fps={TARGET_FPS}:round=near,setsar=1,format=yuv420p,"
+            f"setpts=PTS-STARTPTS,fps=fps={TARGET_FPS}:round=near,setpts=N/({TARGET_FPS}*TB),setsar=1,format=yuv420p,"
             "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709"
         )
         if self.has_filter("zscale"):
@@ -377,7 +387,9 @@ class FfmpegComposer:
         source_range = "pc" if probe.color_range == "pc" else "tv"
         return f"scale=in_color_matrix={matrix}:out_color_matrix=bt709:in_range={source_range}:out_range=tv"
 
-    def concat(self, concat_list: Path, output: Path, progress_start: int, progress_end: int) -> None:
+    def concat(self, segments: Sequence[Path], output: Path, progress_start: int, progress_end: int) -> None:
+        if not segments:
+            raise RuntimeError("no normalized segments to concatenate")
         command = [
             self.ffmpeg_bin,
             "-y",
@@ -387,26 +399,77 @@ class FfmpegComposer:
             "1",
             "-progress",
             "pipe:1",
-            "-f",
-            "concat",
-            "-safe",
-            "0",
-            "-i",
-            str(concat_list),
-            "-map",
-            "0:v:0",
-            "-map",
-            "0:a:0",
-            "-c",
-            "copy",
-            "-fflags",
-            "+genpts",
-            "-avoid_negative_ts",
-            "make_zero",
-            "-movflags",
-            "+faststart",
-            str(output),
         ]
+        for segment in segments:
+            command.extend(["-i", str(segment)])
+
+        filter_parts: List[str] = []
+        concat_inputs: List[str] = []
+        for index in range(len(segments)):
+            filter_parts.append(
+                f"[{index}:v:0]setpts=PTS-STARTPTS,"
+                f"fps=fps={TARGET_FPS}:round=near,setpts=N/({TARGET_FPS}*TB),format=yuv420p[v{index}]"
+            )
+            filter_parts.append(
+                f"[{index}:a:0]asetpts=PTS-STARTPTS,"
+                f"aformat=sample_rates={TARGET_SAMPLE_RATE}:channel_layouts=stereo[a{index}]"
+            )
+            concat_inputs.append(f"[v{index}][a{index}]")
+
+        filter_parts.append(
+            f"{''.join(concat_inputs)}concat=n={len(segments)}:v=1:a=1[vout][aout]"
+        )
+        command.extend(
+            [
+                "-filter_complex",
+                ";".join(filter_parts),
+                "-map",
+                "[vout]",
+                "-map",
+                "[aout]",
+                "-fps_mode",
+                "cfr",
+                "-c:v",
+                "libx264",
+                "-preset",
+                self.preset,
+                "-crf",
+                str(self.crf),
+                "-profile:v",
+                "high",
+                "-level",
+                "4.1",
+                "-pix_fmt",
+                "yuv420p",
+                "-x264-params",
+                "keyint=60:min-keyint=30:scenecut=40:colorprim=bt709:transfer=bt709:colormatrix=bt709:range=tv",
+                "-color_primaries",
+                TARGET_COLOR_PRIMARIES,
+                "-color_trc",
+                TARGET_COLOR_TRC,
+                "-colorspace",
+                TARGET_COLOR_SPACE,
+                "-color_range",
+                TARGET_COLOR_RANGE,
+                "-c:a",
+                "aac",
+                "-b:a",
+                "192k",
+                "-ar",
+                str(TARGET_SAMPLE_RATE),
+                "-ac",
+                str(TARGET_CHANNELS),
+                "-avoid_negative_ts",
+                "make_zero",
+                "-max_muxing_queue_size",
+                "2048",
+                "-video_track_timescale",
+                "30000",
+                "-movflags",
+                "+faststart",
+                str(output),
+            ]
+        )
         self.run_ffmpeg(command, "concatenating standardized segments", progress_start, progress_end, None)
         if not output.exists() or output.stat().st_size <= 0:
             raise RuntimeError("concat produced an empty output file")
