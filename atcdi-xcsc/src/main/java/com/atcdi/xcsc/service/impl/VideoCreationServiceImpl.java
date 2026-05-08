@@ -1148,21 +1148,17 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
             return Collections.emptyList();
         }
 
+        FilePathMapping condition = new FilePathMapping();
+        condition.setKeyWords(keyWords);
+        List<FilePathMapping> materials = filePathMappingService.selectFilePathMappingList(condition);
+        if (CollectionUtils.isEmpty(materials)) {
+            return Collections.emptyList();
+        }
+
         Map<Long, FilePathMapping> uniqueVideoMap = new LinkedHashMap<>();
-        for (String term : buildMaterialSearchTerms(keyWords)) {
-            FilePathMapping condition = new FilePathMapping();
-            condition.setKeyWords(term);
-            List<FilePathMapping> materials = filePathMappingService.selectFilePathMappingList(condition);
-            if (CollectionUtils.isEmpty(materials)) {
-                continue;
-            }
-            for (FilePathMapping material : materials) {
-                if (material != null && material.getId() > 0 && isVideo(material)) {
-                    uniqueVideoMap.putIfAbsent(material.getId(), material);
-                }
-                if (uniqueVideoMap.size() >= topK) {
-                    break;
-                }
+        for (FilePathMapping material : materials) {
+            if (material != null && material.getId() > 0 && isVideo(material)) {
+                uniqueVideoMap.putIfAbsent(material.getId(), material);
             }
             if (uniqueVideoMap.size() >= topK) {
                 break;
@@ -1177,18 +1173,6 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
             }
         }
         return candidates;
-    }
-
-    private List<String> buildMaterialSearchTerms(String keyWords) {
-        LinkedHashSet<String> terms = new LinkedHashSet<>();
-        if (!isBlank(keyWords)) {
-            terms.add(keyWords);
-            Arrays.stream(keyWords.split("\\s+"))
-                    .map(this::cleanText)
-                    .filter(term -> !isBlank(term))
-                    .forEach(terms::add);
-        }
-        return new ArrayList<>(terms);
     }
 
     private boolean isVideo(FilePathMapping material) {
