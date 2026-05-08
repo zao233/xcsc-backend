@@ -149,10 +149,11 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
         }
 
         List<VideoShotDto> modelShots = requestStoryboardFromModel(request);
-        if (CollectionUtils.isNotEmpty(modelShots)) {
-            return normalizeShots(modelShots);
+        List<VideoShotDto> normalizedShots = normalizeShots(modelShots);
+        if (CollectionUtils.isEmpty(normalizedShots)) {
+            throw new IllegalStateException("分镜拆分模型未返回有效分镜");
         }
-        return buildFallbackStoryboard(request);
+        return normalizedShots;
     }
 
     @Override
@@ -938,26 +939,42 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
 
     private List<VideoShotDto> requestStoryboardFromModel(VideoStoryboardRequest request) {
         if (isBlank(splitStoryboardUrl)) {
-            return Collections.emptyList();
+            throw new IllegalStateException("未配置分镜拆分模型地址 ai.url_split_storyboard");
         }
-        try {
-            int targetShotCount = clamp(request.getTargetShotCount(), 1, 1, MAX_SHOT_COUNT);
-            Map<String, Object> payload = new HashMap<>();
-            payload.put("text", request.getScript());
-            payload.put("storyboard_count", targetShotCount);
+        int targetShotCount = clamp(request.getTargetShotCount(), 1, 1, MAX_SHOT_COUNT);
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("text", request.getScript());
+        payload.put("storyboard_count", targetShotCount);
 
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            Object response = restTemplate.postForObject(splitStoryboardUrl, new HttpEntity<>(payload, headers), Object.class);
-            List<VideoShotDto> parts = parseSplitStoryboardResponse(response);
-            for (VideoShotDto part : parts) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+
+        Object response;
+        try {
+            response = restTemplate.postForObject(splitStoryboardUrl, new HttpEntity<>(payload, headers), Object.class);
+        } catch (Exception e) {
+            throw new IllegalStateException("调用分镜拆分模型失败：" + firstNonBlank(e.getMessage(), e.getClass().getSimpleName()), e);
+        }
+
+        List<VideoShotDto> parts = parseSplitStoryboardResponse(response);
+        if (CollectionUtils.isEmpty(parts)) {
+            throw new IllegalStateException("分镜拆分模型未返回有效分镜");
+        }
+        if (parts.size() != targetShotCount) {
+            throw new IllegalStateException("分镜拆分模型返回数量不符合要求，期望 "
+                    + targetShotCount + " 个，实际 " + parts.size() + " 个");
+        }
+
+        for (VideoShotDto part : parts) {
+            try {
                 List<String> tags = requestTagsFromModel(part.getText());
                 part.setTags(tags);
+            } catch (Exception e) {
+                throw new IllegalStateException("第 " + part.getShotNo() + " 个分镜标签提取失败："
+                        + firstNonBlank(e.getMessage(), e.getClass().getSimpleName()), e);
             }
-            return parts;
-        } catch (Exception ignored) {
-            return Collections.emptyList();
         }
+        return parts;
     }
 
     private List<VideoShotDto> parseSplitStoryboardResponse(Object response) {
@@ -1004,19 +1021,26 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
 
     private List<String> requestTagsFromModel(String text) {
         if (isBlank(extractTagsUrl) || isBlank(text)) {
-            return Collections.emptyList();
+            throw new IllegalStateException("未配置检索标签提取模型地址 ai.url_extract_tags");
         }
-        try {
-            Map<String, Object> payload = new HashMap<>();
-            payload.put("text", text);
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("text", text);
 
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            Object response = restTemplate.postForObject(extractTagsUrl, new HttpEntity<>(payload, headers), Object.class);
-            return parseTagResponse(response);
-        } catch (Exception ignored) {
-            return Collections.emptyList();
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+
+        Object response;
+        try {
+            response = restTemplate.postForObject(extractTagsUrl, new HttpEntity<>(payload, headers), Object.class);
+        } catch (Exception e) {
+            throw new IllegalStateException("调用检索标签提取模型失败：" + firstNonBlank(e.getMessage(), e.getClass().getSimpleName()), e);
         }
+
+        List<String> tags = parseTagResponse(response);
+        if (CollectionUtils.isEmpty(tags)) {
+            throw new IllegalStateException("检索标签提取模型未返回有效标签");
+        }
+        return tags;
     }
 
     private List<String> parseTagResponse(Object response) {
@@ -1081,69 +1105,8 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
         return result;
     }
 
-    private List<VideoShotDto> buildFallbackStoryboard(VideoStoryboardRequest request) {
-        String script = cleanText(request.getScript());
-        int targetShotCount = clamp(request.getTargetShotCount(), 0, 0, MAX_SHOT_COUNT);
-        List<String> parts = splitScript(script, targetShotCount);
-        List<VideoShotDto> shots = new ArrayList<>();
-        for (int i = 0; i < parts.size(); i++) {
-            String part = parts.get(i);
-            VideoShotDto shot = new VideoShotDto();
-            shot.setShotNo(i + 1);
-            shot.setText(part);
-            shot.setVisualDescription("");
-            shot.setTags(Collections.emptyList());
-            shots.add(shot);
-        }
-        return shots;
-    }
-
-    private List<String> splitScript(String script, int targetShotCount) {
-        if (isBlank(script)) {
-            return Collections.emptyList();
-        }
-        List<String> parts = Arrays.stream(script.split("(?<=[。！？!?；;])\\s*|\\r?\\n+"))
-                .map(this::cleanText)
-                .filter(s -> !isBlank(s))
-                .collect(Collectors.toList());
-
-        if (parts.size() <= 1) {
-            parts = splitByLength(script, 80);
-        }
-        if (targetShotCount > 0 && parts.size() > targetShotCount) {
-            parts = mergeToTargetCount(parts, targetShotCount);
-        }
-        if (parts.size() > MAX_SHOT_COUNT) {
-            parts = mergeToTargetCount(parts, MAX_SHOT_COUNT);
-        }
-        return parts;
-    }
-
-    private List<String> splitByLength(String text, int length) {
-        List<String> parts = new ArrayList<>();
-        String clean = cleanText(text);
-        for (int i = 0; i < clean.length(); i += length) {
-            parts.add(clean.substring(i, Math.min(clean.length(), i + length)));
-        }
-        return parts;
-    }
-
-    private List<String> mergeToTargetCount(List<String> parts, int targetCount) {
-        if (parts.size() <= targetCount) {
-            return parts;
-        }
-        List<String> merged = new ArrayList<>();
-        int total = parts.size();
-        for (int i = 0; i < targetCount; i++) {
-            int start = i * total / targetCount;
-            int end = (i + 1) * total / targetCount;
-            merged.add(String.join("", parts.subList(start, Math.max(start + 1, end))));
-        }
-        return merged;
-    }
-
     private List<VideoShotMaterialDto> resolveVideoCandidatesByTags(String query, int topK) {
-        String keyWords = cleanSearchQuery(query);
+        String keyWords = cleanMaterialTagKeywords(query);
         if (isBlank(keyWords)) {
             return Collections.emptyList();
         }
@@ -1210,12 +1173,20 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
         copy.setShotNo(shot.getShotNo());
         copy.setText(shot.getText());
         copy.setVisualDescription(shot.getVisualDescription());
-        copy.setTags(cleanTags(shot.getTags()));
+        copy.setTags(cleanSearchTags(shot.getTags()));
         copy.setSelectedMaterialId(shot.getSelectedMaterialId());
         return copy;
     }
 
     private List<String> cleanTags(List<String> tags) {
+        return cleanTags(tags, 10);
+    }
+
+    private List<String> cleanSearchTags(List<String> tags) {
+        return cleanTags(tags, 0);
+    }
+
+    private List<String> cleanTags(List<String> tags, int maxCount) {
         if (CollectionUtils.isEmpty(tags)) {
             return Collections.emptyList();
         }
@@ -1225,7 +1196,7 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
             if (!isBlank(clean)) {
                 result.add(clean);
             }
-            if (result.size() >= 10) {
+            if (maxCount > 0 && result.size() >= maxCount) {
                 break;
             }
         }
@@ -1251,6 +1222,12 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
             return clean.substring(0, 80);
         }
         return clean;
+    }
+
+    private String cleanMaterialTagKeywords(String text) {
+        return cleanText(text)
+                .replaceAll("\\s+", " ")
+                .trim();
     }
 
     private String cleanText(String text) {

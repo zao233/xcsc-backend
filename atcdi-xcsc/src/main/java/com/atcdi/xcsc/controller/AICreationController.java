@@ -95,10 +95,14 @@ public class AICreationController {
         if (request == null || request.getScript() == null || request.getScript().trim().isEmpty()) {
             return AjaxResult.error("script cannot be empty");
         }
-        List<VideoShotDto> shots = videoCreationService.generateStoryboard(request);
-        Map<String, Object> data = new HashMap<>();
-        data.put("shots", shots);
-        return AjaxResult.success("storyboard generated", data);
+        try {
+            List<VideoShotDto> shots = videoCreationService.generateStoryboard(request);
+            Map<String, Object> data = new HashMap<>();
+            data.put("shots", shots);
+            return AjaxResult.success("storyboard generated", data);
+        } catch (Exception e) {
+            return AjaxResult.error(e.getMessage());
+        }
     }
 
     @PostMapping("/video/search-assets")
@@ -106,10 +110,14 @@ public class AICreationController {
         if (request == null || request.getShots() == null || request.getShots().isEmpty()) {
             return AjaxResult.error("shots cannot be empty");
         }
-        List<VideoShotDto> shots = videoCreationService.searchAssets(request);
-        Map<String, Object> data = new HashMap<>();
-        data.put("shots", shots);
-        return AjaxResult.success("assets matched", data);
+        try {
+            List<VideoShotDto> shots = videoCreationService.searchAssets(request);
+            Map<String, Object> data = new HashMap<>();
+            data.put("shots", shots);
+            return AjaxResult.success("assets matched", data);
+        } catch (Exception e) {
+            return AjaxResult.error(e.getMessage());
+        }
     }
 
     @PostMapping("/video/compose")
