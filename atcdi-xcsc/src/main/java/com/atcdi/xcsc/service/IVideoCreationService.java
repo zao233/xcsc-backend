@@ -12,6 +12,8 @@ import java.util.List;
 public interface IVideoCreationService {
     List<VideoShotDto> generateStoryboard(VideoStoryboardRequest request);
 
+    List<String> extractTags(VideoShotDto shot);
+
     List<VideoShotDto> searchAssets(VideoAssetSearchRequest request);
 
     VideoComposeTaskDto composeVideo(VideoComposeRequest request);

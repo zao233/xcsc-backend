@@ -2,6 +2,7 @@ package com.atcdi.xcsc.controller;
 
 import cn.hutool.http.HttpUtil;
 import cn.hutool.json.JSONUtil;
+import com.atcdi.common.annotation.Anonymous;
 import com.atcdi.common.core.domain.AjaxResult;
 import com.atcdi.xcsc.domain.video.VideoAssetSearchRequest;
 import com.atcdi.xcsc.domain.video.VideoComposeRequest;
@@ -91,6 +92,7 @@ public class AICreationController {
     }
 
     @PostMapping("/video/storyboard")
+    @Anonymous
     public AjaxResult generateVideoStoryboard(@RequestBody VideoStoryboardRequest request) {
         if (request == null || request.getScript() == null || request.getScript().trim().isEmpty()) {
             return AjaxResult.error("script cannot be empty");
@@ -100,6 +102,22 @@ public class AICreationController {
             Map<String, Object> data = new HashMap<>();
             data.put("shots", shots);
             return AjaxResult.success("storyboard generated", data);
+        } catch (Exception e) {
+            return AjaxResult.error(e.getMessage());
+        }
+    }
+
+    @PostMapping("/video/extract-tags")
+    @Anonymous
+    public AjaxResult extractVideoShotTags(@RequestBody VideoShotDto request) {
+        if (request == null || request.getText() == null || request.getText().trim().isEmpty()) {
+            return AjaxResult.error("shot text cannot be empty");
+        }
+        try {
+            List<String> tags = videoCreationService.extractTags(request);
+            Map<String, Object> data = new HashMap<>();
+            data.put("tags", tags);
+            return AjaxResult.success("tags extracted", data);
         } catch (Exception e) {
             return AjaxResult.error(e.getMessage());
         }

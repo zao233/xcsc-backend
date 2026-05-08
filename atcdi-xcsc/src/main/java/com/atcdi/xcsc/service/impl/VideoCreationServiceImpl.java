@@ -157,6 +157,15 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
     }
 
     @Override
+    public List<String> extractTags(VideoShotDto shot) {
+        String text = shot == null ? null : shot.getText();
+        if (isBlank(text)) {
+            throw new IllegalArgumentException("分镜文案不能为空");
+        }
+        return requestTagsFromModel(text);
+    }
+
+    @Override
     public List<VideoShotDto> searchAssets(VideoAssetSearchRequest request) {
         if (request == null || CollectionUtils.isEmpty(request.getShots())) {
             return Collections.emptyList();
@@ -965,15 +974,6 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
                     + targetShotCount + " 个，实际 " + parts.size() + " 个");
         }
 
-        for (VideoShotDto part : parts) {
-            try {
-                List<String> tags = requestTagsFromModel(part.getText());
-                part.setTags(tags);
-            } catch (Exception e) {
-                throw new IllegalStateException("第 " + part.getShotNo() + " 个分镜标签提取失败："
-                        + firstNonBlank(e.getMessage(), e.getClass().getSimpleName()), e);
-            }
-        }
         return parts;
     }
 
@@ -1088,15 +1088,14 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
             }
             String text = cleanText(shot.getText());
             String visualDescription = cleanText(shot.getVisualDescription());
-            List<String> tags = cleanTags(shot.getTags());
-            if (isBlank(text) && CollectionUtils.isEmpty(tags)) {
+            if (isBlank(text)) {
                 continue;
             }
             VideoShotDto normalized = new VideoShotDto();
             normalized.setShotNo(index++);
             normalized.setText(text);
             normalized.setVisualDescription(visualDescription);
-            normalized.setTags(tags);
+            normalized.setTags(Collections.emptyList());
             result.add(normalized);
             if (result.size() >= MAX_SHOT_COUNT) {
                 break;
