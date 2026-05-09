@@ -16,6 +16,7 @@ import com.atcdi.xcsc.mapper.FolderPathMapper;
 import com.atcdi.xcsc.mapper.VideoCreationResultMapper;
 import com.atcdi.xcsc.mapper.VideoCreationTaskMapper;
 import com.atcdi.xcsc.service.IFilePathMappingService;
+import com.atcdi.xcsc.service.IFolderPathService;
 import com.atcdi.xcsc.service.IVideoCreationService;
 import com.atcdi.xcsc.util.MinioConfig;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -49,10 +50,12 @@ import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -83,7 +86,7 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
     private static final String TASK_SUCCESS = "SUCCESS";
     private static final String TASK_FAILED = "FAILED";
     private static final Set<String> VIDEO_TYPES = new LinkedHashSet<>(Arrays.asList(
-            "mp4", "mov", "mkv", "avi"
+            "mp4", "mov", "mkv", "avi", "flv", "wmv", "webm", "m4v"
     ));
 
     @Value("${ai.url_split_storyboard:}")
@@ -135,6 +138,9 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
     private FolderPathMapper folderPathMapper;
 
     @Autowired
+    private IFolderPathService folderPathService;
+
+    @Autowired
     private IFilePathMappingService filePathMappingService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -178,6 +184,9 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
                 continue;
             }
             VideoShotDto copy = copyShot(shot);
+            if (isBlank(copy.getFolderId())) {
+                throw new IllegalArgumentException("分镜素材匹配必须选择文件夹");
+            }
             String query = joinTags(copy.getTags());
             if (isBlank(query)) {
                 copy.setCandidates(Collections.emptyList());
@@ -186,7 +195,7 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
                 continue;
             }
 
-            List<VideoShotMaterialDto> candidates = resolveVideoCandidatesByTags(query, topK);
+            List<VideoShotMaterialDto> candidates = resolveVideoCandidatesByTags(query, topK, copy);
             copy.setCandidates(candidates);
             copy.setSelectedMaterialId(candidates.isEmpty() ? null : candidates.get(0).getId());
             result.add(copy);
@@ -1104,7 +1113,7 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
         return result;
     }
 
-    private List<VideoShotMaterialDto> resolveVideoCandidatesByTags(String query, int topK) {
+    private List<VideoShotMaterialDto> resolveVideoCandidatesByTags(String query, int topK, VideoShotDto shot) {
         String keyWords = cleanMaterialTagKeywords(query);
         if (isBlank(keyWords)) {
             return Collections.emptyList();
@@ -1112,6 +1121,14 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
 
         FilePathMapping condition = new FilePathMapping();
         condition.setKeyWords(keyWords);
+        condition.setFileTypeList(new ArrayList<>(VIDEO_TYPES));
+        condition.setCreateStartTime(cleanText(shot == null ? null : shot.getCreateStartTime()));
+        condition.setCreateEndTime(cleanText(shot == null ? null : shot.getCreateEndTime()));
+        List<String> folderIds = resolveRecursiveFolderBizIds(shot == null ? null : shot.getFolderId());
+        if (CollectionUtils.isEmpty(folderIds)) {
+            return Collections.emptyList();
+        }
+        condition.setFolderIds(folderIds);
         List<FilePathMapping> materials = filePathMappingService.selectFilePathMappingList(condition);
         if (CollectionUtils.isEmpty(materials)) {
             return Collections.emptyList();
@@ -1173,8 +1190,44 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
         copy.setText(shot.getText());
         copy.setVisualDescription(shot.getVisualDescription());
         copy.setTags(cleanSearchTags(shot.getTags()));
+        copy.setFolderId(shot.getFolderId());
+        copy.setCreateStartTime(shot.getCreateStartTime());
+        copy.setCreateEndTime(shot.getCreateEndTime());
         copy.setSelectedMaterialId(shot.getSelectedMaterialId());
         return copy;
+    }
+
+    private List<String> resolveRecursiveFolderBizIds(String folderId) {
+        if (isBlank(folderId)) {
+            return Collections.emptyList();
+        }
+        String rootBizId = resolveFolderIdentifierToBizId(folderId);
+        if (isBlank(rootBizId)) {
+            return Collections.emptyList();
+        }
+        if (!folderPathService.hasFolderAccess(rootBizId, SecurityUtils.getLoginUser().getUser())) {
+            return Collections.emptyList();
+        }
+
+        LinkedHashSet<String> result = new LinkedHashSet<>();
+        Deque<String> queue = new ArrayDeque<>();
+        queue.add(rootBizId);
+        while (!queue.isEmpty()) {
+            String current = queue.poll();
+            if (isBlank(current) || !result.add(current)) {
+                continue;
+            }
+            List<FolderPath> children = folderPathMapper.selectChildFoldersByPid(current);
+            if (CollectionUtils.isEmpty(children)) {
+                continue;
+            }
+            for (FolderPath child : children) {
+                if (child != null && !isBlank(child.getBizId())) {
+                    queue.add(child.getBizId());
+                }
+            }
+        }
+        return new ArrayList<>(result);
     }
 
     private List<String> cleanTags(List<String> tags) {
