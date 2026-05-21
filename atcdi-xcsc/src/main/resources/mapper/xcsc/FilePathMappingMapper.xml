@@ -76,6 +76,15 @@
         <foreach collection="fileIds" item="fileId" open="(" separator="," close=")">
             #{fileId}
         </foreach>
+        <if test="filePathMapping.folderId != null and filePathMapping.folderId != ''">
+            AND f.folder_id = #{filePathMapping.folderId}
+        </if>
+        <if test="filePathMapping.folderIds != null and filePathMapping.folderIds.size() > 0">
+            AND f.folder_id IN
+            <foreach collection="filePathMapping.folderIds" item="folderBizId" open="(" separator="," close=")">
+                #{folderBizId}
+            </foreach>
+        </if>
         <!-- 1. 单个文件类型筛选（保留，和/file/list一致） -->
         <if test="filePathMapping.fileType != null and filePathMapping.fileType != ''">
             AND f.file_type = #{filePathMapping.fileType}

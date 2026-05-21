@@ -18,6 +18,7 @@ import com.atcdi.xcsc.mapper.VideoCreationTaskMapper;
 import com.atcdi.xcsc.service.IFilePathMappingService;
 import com.atcdi.xcsc.service.IFolderPathService;
 import com.atcdi.xcsc.service.IVideoCreationService;
+import com.atcdi.xcsc.util.AnnotationFileComponent;
 import com.atcdi.xcsc.util.MinioConfig;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -80,6 +81,8 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
     private static final int DEFAULT_OUTPUT_FRAME_RATE = 30;
     private static final int DEFAULT_CRF = 18;
     private static final long DEFAULT_FFMPEG_TIMEOUT_MINUTES = 480L;
+    private static final String SEARCH_MODE_KEYWORD = "keyword";
+    private static final String SEARCH_MODE_MILVUS = "milvus";
     private static final String COMPOSER_SCRIPT_RESOURCE = "scripts/video_compose_ffmpeg.py";
     private static final String TASK_PENDING = "PENDING";
     private static final String TASK_RUNNING = "RUNNING";
@@ -143,6 +146,9 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
     @Autowired
     private IFilePathMappingService filePathMappingService;
 
+    @Autowired
+    private AnnotationFileComponent annotationFileComponent;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final Map<String, VideoComposeTaskDto> composeTasks = new ConcurrentHashMap<>();
     private final ExecutorService composeExecutor = Executors.newFixedThreadPool(2);
@@ -178,6 +184,7 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
         }
 
         int topK = clamp(request.getTopK(), DEFAULT_TOP_K, 1, MAX_TOP_K);
+        String searchMode = resolveAssetSearchMode(request.getSearchMode());
         List<VideoShotDto> result = new ArrayList<>();
         for (VideoShotDto shot : request.getShots()) {
             if (shot == null) {
@@ -195,7 +202,9 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
                 continue;
             }
 
-            List<VideoShotMaterialDto> candidates = resolveVideoCandidatesByTags(query, topK, copy);
+            List<VideoShotMaterialDto> candidates = SEARCH_MODE_MILVUS.equals(searchMode)
+                    ? resolveVideoCandidatesByMilvus(query, topK, copy)
+                    : resolveVideoCandidatesByTags(query, topK, copy);
             copy.setCandidates(candidates);
             copy.setSelectedMaterialId(candidates.isEmpty() ? null : candidates.get(0).getId());
             result.add(copy);
@@ -1154,6 +1163,59 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
         return candidates;
     }
 
+    private List<VideoShotMaterialDto> resolveVideoCandidatesByMilvus(String query, int topK, VideoShotDto shot) {
+        String searchQuery = cleanMaterialTagKeywords(query);
+        if (isBlank(searchQuery)) {
+            return Collections.emptyList();
+        }
+
+        List<String> folderIds = resolveRecursiveFolderBizIds(shot == null ? null : shot.getFolderId());
+        if (CollectionUtils.isEmpty(folderIds)) {
+            return Collections.emptyList();
+        }
+
+        List<Long> fileIds;
+        try {
+            fileIds = annotationFileComponent.requestAiSearchIds(searchQuery, null);
+        } catch (Exception e) {
+            throw new IllegalStateException("调用素材AI检索服务失败：" + firstNonBlank(e.getMessage(), e.getClass().getSimpleName()), e);
+        }
+        if (CollectionUtils.isEmpty(fileIds)) {
+            return Collections.emptyList();
+        }
+
+        FilePathMapping condition = new FilePathMapping();
+        condition.setFolderIds(folderIds);
+        condition.setFileTypeList(new ArrayList<>(VIDEO_TYPES));
+        condition.setCreateStartTime(cleanText(shot == null ? null : shot.getCreateStartTime()));
+        condition.setCreateEndTime(cleanText(shot == null ? null : shot.getCreateEndTime()));
+
+        List<FilePathMapping> materials = filePathMappingService.selectFileListByFileIds(condition, fileIds);
+        if (CollectionUtils.isEmpty(materials)) {
+            return Collections.emptyList();
+        }
+
+        Map<Long, FilePathMapping> materialMap = new LinkedHashMap<>();
+        for (FilePathMapping material : materials) {
+            if (material != null && material.getId() > 0 && isVideo(material)) {
+                materialMap.putIfAbsent(material.getId(), material);
+            }
+        }
+
+        List<VideoShotMaterialDto> candidates = new ArrayList<>();
+        for (Long fileId : fileIds) {
+            FilePathMapping material = materialMap.get(fileId);
+            if (material == null) {
+                continue;
+            }
+            candidates.add(toMaterialDto(material));
+            if (candidates.size() >= topK) {
+                break;
+            }
+        }
+        return candidates;
+    }
+
     private boolean isVideo(FilePathMapping material) {
         if (material == null) {
             return false;
@@ -1263,6 +1325,17 @@ public class VideoCreationServiceImpl implements IVideoCreationService {
                 .map(this::cleanText)
                 .filter(tag -> !isBlank(tag))
                 .collect(Collectors.joining(" "));
+    }
+
+    private String resolveAssetSearchMode(String searchMode) {
+        if (isBlank(searchMode)) {
+            return SEARCH_MODE_KEYWORD;
+        }
+        String normalized = searchMode.trim().toLowerCase(Locale.ROOT);
+        if (SEARCH_MODE_MILVUS.equals(normalized) || "vector".equals(normalized) || "ai".equals(normalized)) {
+            return SEARCH_MODE_MILVUS;
+        }
+        return SEARCH_MODE_KEYWORD;
     }
 
     private String cleanSearchQuery(String text) {
