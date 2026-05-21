@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.atcdi.xcsc.mapper.VideoCreationResultMapper">
+
+    <resultMap type="VideoCreationResult" id="VideoCreationResultResult">
+        <result property="id" column="id"/>
+        <result property="taskId" column="task_id"/>
+        <result property="title" column="title"/>
+        <result property="fileName" column="file_name"/>
+        <result property="bucket" column="bucket"/>
+        <result property="objectName" column="object_name"/>
+        <result property="url" column="url"/>
+        <result property="fileSize" column="file_size"/>
+        <result property="extension" column="extension"/>
+        <result property="resolution" column="resolution"/>
+        <result property="duration" column="duration"/>
+        <result property="outputFolderId" column="output_folder_id"/>
+        <result property="sourceMaterialIds" column="source_material_ids"/>
+        <result property="sourceSegmentsJson" column="source_segments_json"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+    </resultMap>
+
+    <sql id="selectVideoCreationResultVo">
+        select id,
+               task_id,
+               title,
+               file_name,
+               bucket,
+               object_name,
+               url,
+               file_size,
+               extension,
+               resolution,
+               duration,
+               output_folder_id,
+               source_material_ids,
+               source_segments_json,
+               create_by,
+               create_time,
+               update_by,
+               update_time
+        from video_creation_result
+    </sql>
+
+    <insert id="insertVideoCreationResult" parameterType="VideoCreationResult" useGeneratedKeys="true" keyProperty="id">
+        insert into video_creation_result
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="taskId != null and taskId != ''">task_id,</if>
+            <if test="title != null and title != ''">title,</if>
+            <if test="fileName != null and fileName != ''">file_name,</if>
+            <if test="bucket != null and bucket != ''">bucket,</if>
+            <if test="objectName != null and objectName != ''">object_name,</if>
+            <if test="url != null and url != ''">url,</if>
+            <if test="fileSize != null">file_size,</if>
+            <if test="extension != null and extension != ''">extension,</if>
+            <if test="resolution != null and resolution != ''">resolution,</if>
+            <if test="duration != null">duration,</if>
+            <if test="outputFolderId != null and outputFolderId != ''">output_folder_id,</if>
+            <if test="sourceMaterialIds != null and sourceMaterialIds != ''">source_material_ids,</if>
+            <if test="sourceSegmentsJson != null and sourceSegmentsJson != ''">source_segments_json,</if>
+            <if test="createBy != null and createBy != ''">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null and updateBy != ''">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="taskId != null and taskId != ''">#{taskId},</if>
+            <if test="title != null and title != ''">#{title},</if>
+            <if test="fileName != null and fileName != ''">#{fileName},</if>
+            <if test="bucket != null and bucket != ''">#{bucket},</if>
+            <if test="objectName != null and objectName != ''">#{objectName},</if>
+            <if test="url != null and url != ''">#{url},</if>
+            <if test="fileSize != null">#{fileSize},</if>
+            <if test="extension != null and extension != ''">#{extension},</if>
+            <if test="resolution != null and resolution != ''">#{resolution},</if>
+            <if test="duration != null">#{duration},</if>
+            <if test="outputFolderId != null and outputFolderId != ''">#{outputFolderId},</if>
+            <if test="sourceMaterialIds != null and sourceMaterialIds != ''">#{sourceMaterialIds},</if>
+            <if test="sourceSegmentsJson != null and sourceSegmentsJson != ''">#{sourceSegmentsJson},</if>
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null and updateBy != ''">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+        </trim>
+    </insert>
+
+    <select id="selectVideoCreationResultById" parameterType="Long" resultMap="VideoCreationResultResult">
+        <include refid="selectVideoCreationResultVo"/>
+        where id = #{id}
+    </select>
+
+    <select id="selectVideoCreationResultByTaskId" parameterType="String" resultMap="VideoCreationResultResult">
+        <include refid="selectVideoCreationResultVo"/>
+        where task_id = #{taskId}
+    </select>
+</mapper>

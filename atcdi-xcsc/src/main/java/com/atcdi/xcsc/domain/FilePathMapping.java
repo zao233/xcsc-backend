@@ -29,6 +29,11 @@ public class FilePathMapping extends BaseEntity {
     private String folderId;
 
     /**
+     * 文件夹范围列表（仅用于查询，非数据库字段）
+     */
+    private List<String> folderIds;
+
+    /**
      * 完整路径
      */
     @Excel(name = "完整路径")

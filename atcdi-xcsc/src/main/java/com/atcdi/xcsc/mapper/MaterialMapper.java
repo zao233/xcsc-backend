@@ -3,6 +3,7 @@ package com.atcdi.xcsc.mapper;
 import java.util.List;
 import com.atcdi.xcsc.domain.Material;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 
 /**
  * 素材Mapper接口
@@ -20,6 +21,8 @@ public interface MaterialMapper
      * @return 素材
      */
     public Material selectMaterialByMaterialId(Long materialId);
+
+    public List<Material> selectMaterialByMaterialIds(@Param("materialIds") List<Long> materialIds);
 
     /**
      * 查询素材列表
